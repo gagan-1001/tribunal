@@ -3,7 +3,7 @@
 **Project:** Tribunal  
 **Course:** Agentic Software Engineering (ASE26)  
 **Case ID:** TRB-JS-001  
-**Version:** 1.2
+**Version:** 1.3
 
 ---
 
@@ -448,7 +448,7 @@ The application must protect the free model quota.
 
 **One active run at a time**
 
-A run is active from its creation until all four advocate attempts and all three judge attempts are `COMPLETED`. A run with a failed attempt remains active and blocks new runs until it is completed through retry. While a run is active, the application must reject a request to start another run with a clear explanation. It must create no run, no agent attempt and no model call.
+A run is active only while it has a `PENDING` or `RUNNING` attempt, or while the workflow is about to start its judge stage. A run that has stopped with a failed attempt is incomplete but not active. It does not block new runs, its failures stay visible, and it can be retried later. While a run is active, the application must reject a request to start another run with a clear explanation. It must create no run, no agent attempt and no model call. A retry is refused with a clear message while another run is active.
 
 **Daily model-call limit**
 
@@ -790,7 +790,7 @@ The project is considered complete only when the following criteria can be check
 | AC-17 | An invalid charge sheet is rejected, the faulty field is named, and no agent starts | Submit a charge sheet with an empty question |
 | AC-18 | No judge starts while any advocate result is missing or failed | Force one advocate to fail and inspect the judge records |
 | AC-19 | An over-length charge sheet field or list is rejected, the faulty field is named, and no agent starts | Submit a charge sheet with a title over 200 characters and a fact item over 1,000 characters; inspect the response and agent records |
-| AC-20 | Only one run is active at a time; a second start is refused clearly and starts no agent | Start a run, attempt another start before all seven attempts complete, and inspect runs, attempts and model calls |
+| AC-20 | A run is active only while it has a `PENDING` or `RUNNING` attempt or while the workflow is about to start its judge stage; at most one run is active at a time; a second start is refused clearly and starts no agent; a run stopped with a failed attempt is incomplete, not active, does not block new runs, keeps its failures visible and can be retried later; a retry is refused clearly while another run is active | Start a run and attempt another start while it is active, including just before its judge stage; inspect runs, attempts and model calls. Let a run stop with a failed attempt, confirm a new run can start and the failure remains visible, and confirm a retry is refused while another run is active |
 | AC-21 | The configurable daily model-call limit counts every provider call including retries, persists across restarts, and blocks provider calls when reached | With simulated answers and a small limit, consume calls using success, failure and retry cases; inspect the stored counter, clear refusal messages and that no provider call occurs after the limit |
 | AC-22 | The charge sheet form displays the public and confidentiality notice | Inspect the charge sheet form |
 
@@ -830,7 +830,7 @@ Constraints these choices must respect:
 - A run makes 7 model calls. On 20 December 2026 OpenRouter's documentation gave accounts with less than 10 credits purchased a limit of 20 requests a minute and 50 a day on free models, which is at most 7 full runs a day. Automated tests must therefore use recorded or simulated answers, not live calls.
 - A run can outlast the request time limit of some hosting plans. The chosen host must support the run, or the workflow must be split into shorter calls.
 - The database must survive a restart or a new deployment, so a file on temporary disk is not enough.
-- The workflow must allow at most one active run and enforce a configurable daily model-call limit (default 42, counting retries) stored in the database. Charge-sheet fields and lists must respect the maximum lengths in section 4.3.
+- The workflow must allow at most one active run (as defined in 7.7; a run stopped with a failed attempt is incomplete but not active) and enforce a configurable daily model-call limit (default 42, counting retries) stored in the database. Charge-sheet fields and lists must respect the maximum lengths in section 4.3.
 
 The implementation must not change the course's required Tribunal behavior merely to simplify the code.
 
@@ -869,6 +869,7 @@ If an implementation decision appears to conflict with the supplied materials, t
 | 1.2 | Added maximum lengths for charge-sheet fields and lists (4.3, AC-19) | Bound input size and reject over-long submissions clearly |
 | 1.2 | Added one-active-run and daily model-call limit rules (7.7, AC-20, AC-21) | Protect the free OpenRouter quota, including retries and restarts |
 | 1.2 | Added public/confidentiality notice on the charge-sheet form (9.1, AC-22) | Make public visibility and external model submission clear to users |
+| 1.3 | Redefined an active run (7.7, AC-20, 15): active only while it has a `PENDING` or `RUNNING` attempt or is about to start its judge stage; a run stopped with a failed attempt is incomplete but not active, does not block new runs, keeps failures visible and can be retried later; a retry is refused while another run is active | A permanent failed attempt must not block all new runs and lock the app |
 
 ---
 

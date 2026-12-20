@@ -8,7 +8,7 @@ Tribunal is a web application. A user submits a charge sheet, four advocate agen
 
 Current state: the stack and build plan are approved in `docs/PLAN.md`. Step 0 (plan and records only) has been done; no application code exists yet. Only build steps 0–2 are targeted before the 22 December 2026, 12:00 checkpoint.
 
-Approved stack: React + Vite + TypeScript frontend; Node.js + Fastify + TypeScript backend on Render Free; Neon Free Postgres; OpenRouter model `z-ai/glm-5.3:free`. Protected limits are in `SPECIFICATION.md`: one active run, configurable daily model-call limit (default 42), 180-second configurable per-call timeout, and charge-sheet maximum lengths.
+Approved stack: React + Vite + TypeScript frontend; Node.js + Fastify + TypeScript backend on Render Free; Neon Free Postgres; OpenRouter model `z-ai/glm-5.3:free`. Protected limits are in `SPECIFICATION.md`: one active run at a time (a run is active only while it has a `PENDING` or `RUNNING` attempt or is about to start its judge stage; a run stopped with a failed attempt is incomplete, not active, does not block new runs, keeps its failures visible and can be retried later; a retry is refused while another run is active), configurable daily model-call limit (default 42), 180-second configurable per-call timeout, and charge-sheet maximum lengths.
 
 ## Sources, in order of authority
 

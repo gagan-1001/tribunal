@@ -15,7 +15,7 @@ This plan records the stack and implementation choices approved after the first 
 - Advocates run in parallel with each other, and judges run in parallel with each other. Time limit is **180 seconds per model call**, configurable.
 - Charge sheets are immutable. Editing creates a new charge sheet and run. A retry copies the failed attempt's exact input snapshot, including the model ID.
 - Public access without login is accepted. The charge-sheet form displays: “Do not enter personal or confidential information. Runs are public and text is sent to an external model provider.”
-- Only one run may be active at a time.
+- Only one run may be active at a time. A run is active only while it has a `PENDING` or `RUNNING` attempt or while the workflow is about to start its judge stage. A run stopped with a failed attempt is incomplete but not active: it does not block new runs, its failures stay visible, and it can be retried later. A retry is refused with a clear message while another run is active.
 - A configurable daily limit on model calls counts every provider call, including retries.
 - When a limit is reached, the interface explains why and no agent starts.
 - Every charge-sheet field has a maximum length.
@@ -33,7 +33,7 @@ This plan records the stack and implementation choices approved after the first 
 | Agent calls | Parallel within each stage: 4 advocates, gate, then 3 judges | Two waits instead of seven sequential waits | Independence comes from separate frozen inputs, not sequential execution |
 | Per-call time limit | 180 seconds, configurable, then `FAILED` with a timeout reason | Gives a free model time to answer without hanging a run | Failure is visible and retryable; no hidden automatic retry |
 | Daily call limit | Configurable `DAILY_MODEL_CALL_LIMIT`, default **42** calls per UTC day | Leaves headroom below OpenRouter's 50 free calls/day; 42 calls is six full runs | Counts every provider call, including failed calls and retries; stored in the database so restarts do not reset it |
-| Active runs | At most one active run at a time | Prevents overlapping runs consuming the daily quota | A run is active until all four advocates and all three judges have `COMPLETED` attempts |
+| Active runs | At most one active run at a time | Prevents overlapping runs consuming the daily quota without letting one permanent failure lock the app | A run is active only while it has a `PENDING` or `RUNNING` attempt or is about to start its judge stage. A run stopped with a failed attempt is incomplete, not active, does not block new runs, keeps its failures visible and can be retried later. A retry is refused while another run is active |
 | Validation | OpenRouter JSON Schema response format plus strict server-side validation | Provider guidance is not proof of a valid response | Invalid output is never `COMPLETED`; raw answer and rule broken are retained |
 
 ### Charge-sheet maximum lengths
@@ -61,7 +61,8 @@ An over-length field or list is rejected with the field named. The form keeps th
 
 ### Quota behaviour
 
-- A run is active from creation until all four advocates and all three judges have `COMPLETED` attempts. A run with a failed attempt remains active and blocks new runs until it is completed through retry.
+- A run is active only while it has a `PENDING` or `RUNNING` attempt, or while the workflow is about to start its judge stage. A run stopped with a failed attempt is incomplete but not active: it does not block new runs, its failures stay visible, and it can be retried later.
+- A retry is refused with a clear message while another run is active.
 - Starting a new run requires no active run and at least 7 model calls remaining in the UTC day. Otherwise the request is refused with a clear message; no run, attempt or provider call is created.
 - Before every provider call, including a retry, the workflow checks the persisted daily counter. Only a provider request actually started increments the counter.
 - If the limit is reached during a started run, no further provider call starts. The affected attempt is recorded as `FAILED` with reason “Daily model call limit reached”. A retry the same UTC day is refused with the same clear message and starts no agent. The counter resets at 00:00 UTC.
@@ -74,7 +75,7 @@ An over-length field or list is rejected with the field named. The form keeps th
 | `validation` | Charge-sheet field and length validation, strict output schemas, word counting, exact verdict checking and structured errors. |
 | `prompting` | Build complete messages for one advocate or one judge. Advocate builder accepts only charge sheet, evidence rules, its own profile and output format. Judge builder accepts only charge sheet, the four validated advocate outputs, its own profile and output format. |
 | `model` | Server-only model interface, OpenRouter client, timeout, response metadata and error classification. No browser import; API key only from server environment. |
-| `workflow` | Create runs, claim and execute attempts, enforce one active run and the daily call limit, enforce the advocate gate, trigger judge creation, retry failed attempts and run startup interruption recovery. |
+| `workflow` | Create runs, claim and execute attempts, enforce the active-run rule in specification section 7.7 and the daily call limit, enforce the advocate gate, trigger judge creation, retry failed attempts and run startup interruption recovery. |
 | `storage` | Database schema, migrations and repositories for charge sheets, runs, attempts and the daily call counter. Owns constraints that prevent invalid states. |
 | `http` | Fastify API, static serving and response serialization. Never returns secrets or internal configuration. |
 | `web` | React screens and API polling. It displays state and sends user actions; it does not decide which agent runs. |
@@ -102,7 +103,7 @@ A valid charge sheet is stored as a new row. Editing before a run creates a new 
 - `id`, `charge_sheet_id`, `created_at`, `started_at`, `completed_at`
 - No overall verdict, winner, count or majority field exists.
 
-Stage and progress are derived from attempts. A run is active until all four advocate attempts and all three judge attempts are `COMPLETED`. A database constraint or transaction guard enforces at most one active run.
+Stage and progress are derived from attempts. A run is active only while it has a `PENDING` or `RUNNING` attempt, or while the workflow is about to start its judge stage. A run stopped with a failed attempt is incomplete but not active. A database constraint or transaction guard enforces at most one active run under this definition, including the transition into the judge stage.
 
 ### Agent attempt
 
@@ -172,15 +173,15 @@ Each step ends with tests, an audit-log entry, any new decision recorded, and a 
 | 0 | Record approved plan, decisions and commands in `PLAN.md`, `DECISIONS.md`, `AGENTS.md` and the specification changes | Governance | Review the diff and commit |
 | 1 | Project skeleton, environment validation, health endpoint, initial Render + Neon deployment | Supports AC-15, AC-16 | `npm run typecheck`, `npm test`, `npm run build`; open public `/api/health`; confirm no secret is in the client bundle |
 | 2 | Case asset loading, TRB-JS-001 structured defaults, charge-sheet validator including maximum lengths | AC-01 (backend), AC-17, AC-19 | Tests for valid case, each invalid field, empty question, wrong verdicts and over-length fields; invalid case creates no run or attempt |
-| 3 | Database schema, migrations, repositories and persistence tests | AC-14 | Migration tests; save and reload through a fresh connection; verify constraints, one active run, daily counter persistence and that failed rows cannot hold a parsed result |
+| 3 | Database schema, migrations, repositories and persistence tests | AC-14 | Migration tests; save and reload through a fresh connection; verify constraints, one active run as defined in section 7.7 including the judge-stage transition, daily counter persistence and that failed rows cannot hold a parsed result |
 | 4 | Profile loader and advocate/judge prompt builders | AC-03, AC-04 (input), AC-07, AC-08 (builder) | Tests inspect exact generated messages: own profile only, same charge sheet, four advocate outputs for judges, no peer judge data |
 | 5 | Strict advocate and judge schemas and validators | AC-05, AC-09 | Tests for missing fields, exactly three advocate points, at least one valid fact reference per point/reason, 120 versus 121 words by whitespace, strict verdict values with no comments or normalisation, and raw answer retained on failure |
 | 6 | Server-only OpenRouter client, 180-second configurable timeout and simulated client | Failure paths, secret handling | Tests for provider error, 429, timeout and malformed response; fake API key never appears in logs, responses or snapshots; tests make zero network calls |
-| 7 | Advocate workflow, retry, one-active-run guard, daily call limit and judge gate | AC-02, AC-03, AC-05, AC-12, AC-14, AC-18, AC-20, AC-21 | Simulated runs: four separate calls; one invalid advocate blocks all judges; retry creates attempt 2 while attempt 1 stays; completed advocates are not rerun; second run refused; daily counter blocks calls and retries at the limit |
+| 7 | Advocate workflow, retry, one-active-run guard, daily call limit and judge gate | AC-02, AC-03, AC-05, AC-12, AC-14, AC-18, AC-20, AC-21 | Simulated runs: four separate calls; one invalid advocate blocks all judges; retry creates attempt 2 while attempt 1 stays; completed advocates are not rerun; second run refused while a run has a `PENDING` or `RUNNING` attempt or is about to start its judge stage; a run stopped with a failed attempt is incomplete and not active, does not block a new run, keeps its failure visible, and can be retried later; a retry is refused while another run is active; daily counter blocks calls and retries at the limit |
 | 8 | Judge workflow, retry, isolation and startup interruption recovery | AC-06, AC-07, AC-08, AC-09, AC-11 (storage), AC-12, AC-14, AC-18, AC-21 | Isolation test above; restart test changes `RUNNING` to interrupted; quota counter survives restart; failures remain failures; three results remain separate |
-| 9 | HTTP API for submission, run state and retry, plus worker wiring | AC-01, AC-12, AC-13 (server), AC-14, AC-17, AC-18, AC-19, AC-20, AC-21 | HTTP integration tests with simulated model; invalid submission returns named fields and starts nothing; limit and active-run refusals are clear; reload returns stored state; retry endpoint rejects completed attempts |
+| 9 | HTTP API for submission, run state and retry, plus worker wiring | AC-01, AC-12, AC-13 (server), AC-14, AC-17, AC-18, AC-19, AC-20, AC-21 | HTTP integration tests with simulated model; invalid submission returns named fields and starts nothing; limit and active-run refusals are clear; a retry while another run is active is refused clearly; reload returns stored state; retry endpoint rejects completed attempts |
 | 10a | Intro and charge-sheet screens, prefilled case, inline field errors that keep entered values, public/confidentiality notice | AC-01, AC-13, AC-17, AC-19, AC-22 | Component tests and browser check with simulated service; confirm notice is visible |
-| 10b | Progress, advocate cards, loading, empty, failure, partial states, quota/active-run messages and Retry controls | AC-02, AC-05, AC-12, AC-13, AC-20, AC-21 | Component tests for every state; browser reload resumes from stored state |
+| 10b | Progress, advocate cards, loading, empty, failure, partial states, quota/active-run messages and Retry controls | AC-02, AC-05, AC-12, AC-13, AC-20, AC-21 | Component tests for every state, including an incomplete failed run that is not active, a retry refused while another run is active, and browser reload resuming from stored state |
 | 10c | Three judge sections side by side, all required fields, final user-judgment notice | AC-10, AC-11, AC-13 | Component tests assert three separate sections and no majority, count, winner, ranking or combined conclusion |
 | 11 | End-to-end simulated check, one live deployed run, final docs and deployment check | AC-15, AC-16, all regression checks | Run local checklist with simulated answers; one live run uses 7 requests; verify public URL, public repo, stored records, failure states and secret absence |
 
