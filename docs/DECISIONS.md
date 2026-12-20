@@ -21,6 +21,12 @@
 | 2026-12-20 | Daily model-call limit is configurable, default 42 per UTC day, stored in the database and counting all provider calls including retries and failures | Leaves headroom below OpenRouter's 50 free calls/day and survives restarts |
 | 2026-12-20 | Charge-sheet fields and lists have maximum lengths as listed in specification section 4.3 | Bounds input size and rejects over-long submissions with a named field |
 | 2026-12-20 | Before the 22 December 2026, 12:00 checkpoint, only build steps 0–2 are targeted | Keeps the checkpoint scope small and gives the remaining build steps time after it |
+| 2026-12-20 | One root npm package: React + Vite + TypeScript in `web/`, Fastify + TypeScript in `server/`, tests in `tests/`; build outputs `dist/web` and `dist/server`; Fastify serves `dist/web` | Keeps frontend, backend and tests in one install and one set of commands, while keeping modules separate |
+| 2026-12-20 | Node is pinned to `24.22.1` in `package.json` `engines` | Keeps local and Render builds on the same Node version |
+| 2026-12-20 | `DATABASE_URL` is optional in step 1 and becomes required in build step 3 (database schema, migrations and repositories) | No step-1 feature uses the database, so the skeleton must start without it; storage becomes active in step 3 |
+| 2026-12-20 | `OPENROUTER_API_KEY` is optional in step 1 and becomes required in build step 6 (server-only OpenRouter client) | No step-1 feature calls the model, so the skeleton must start without it; server-only model calls begin in step 6 |
+| 2026-12-20 | Environment validation stops startup on invalid values with a message naming the variable and never printing its value; defaults are `PORT=3000`, `OPENROUTER_MODEL=z-ai/glm-5.3:free`, `DAILY_MODEL_CALL_LIMIT=42`, `MODEL_CALL_TIMEOUT_MS=180000`; the server listens on `0.0.0.0` | Render provides `PORT` and requires binding to `0.0.0.0`; failing clearly on bad values prevents silent misconfiguration while keeping secrets out of logs |
+| 2026-12-20 | `GET /api/health` returns only `{"status":"ok"}`; the initial page shows the Tribunal name, its one-sentence purpose and loading/success/failure health states | Reports that the server is running without exposing configuration and shows no placeholder arguments or verdicts |
 
 ## Open
 
