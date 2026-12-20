@@ -3,7 +3,7 @@
 **Project:** Tribunal  
 **Course:** Agentic Software Engineering (ASE26)  
 **Case ID:** TRB-JS-001  
-**Version:** 1.1  
+**Version:** 1.2
 
 ---
 
@@ -144,26 +144,26 @@ The application must reject an invalid or incomplete submission with a clear exp
 
 ### 4.3 Agreed submission format
 
-A charge sheet is submitted as one structured document with these fields. All are required.
+A charge sheet is submitted as one structured document with these fields. All are required. Every field has a maximum length. Length is counted in Unicode code points in the submitted text without trimming. For list fields, the item count and the maximum length of each item apply.
 
-| Field | Content | Valid when |
-|---|---|---|
-| `caseId` | Case identifier | Non-empty text |
-| `title` | Case title | Non-empty text |
-| `source` | Where the case comes from | Non-empty text |
-| `defendant` | Person whose decision is judged | Non-empty text |
-| `affectedParty` | Deceased or affected party | Non-empty text |
-| `act` | What happened | Non-empty text |
-| `question` | Exact question to be judged | Non-empty text |
-| `allowedVerdicts` | Permitted verdicts | Exactly `JUSTIFIED` and `NOT JUSTIFIED` |
-| `judgmentType` | Type of judgment | Non-empty text |
-| `agreedFacts` | Agreed factual record | List of at least one fact |
-| `openQuestions` | Questions in dispute | List of at least one question |
-| `noteToJudges` | What the judges must decide and leave aside | Non-empty text |
-| `evidenceRules` | Rules for using evidence | List of at least one rule |
-| `exclusions` | What is not allowed as evidence | List of at least one item |
+| Field | Content | Valid when | Maximum length |
+|---|---|---|---|
+| `caseId` | Case identifier | Non-empty text | 64 characters |
+| `title` | Case title | Non-empty text | 200 characters |
+| `source` | Where the case comes from | Non-empty text | 300 characters |
+| `defendant` | Person whose decision is judged | Non-empty text | 150 characters |
+| `affectedParty` | Deceased or affected party | Non-empty text | 150 characters |
+| `act` | What happened | Non-empty text | 2,000 characters |
+| `question` | Exact question to be judged | Non-empty text | 1,000 characters |
+| `allowedVerdicts` | Permitted verdicts | Exactly `JUSTIFIED` and `NOT JUSTIFIED` | Fixed values; no length input |
+| `judgmentType` | Type of judgment | Non-empty text | 1,000 characters |
+| `agreedFacts` | Agreed factual record | 1–20 non-empty items | 1,000 characters per item |
+| `openQuestions` | Questions in dispute | 1–20 non-empty items | 1,000 characters per item |
+| `noteToJudges` | What the judges must decide and leave aside | Non-empty text | 2,000 characters |
+| `evidenceRules` | Rules for using evidence | 1–15 non-empty items | 1,000 characters per item |
+| `exclusions` | What is not allowed as evidence | 1–15 non-empty items | 1,000 characters per item |
 
-The form opens already filled with TRB-JS-001, so a first-time user can start without typing. If a field is invalid, the application names that field, says what is wrong, keeps everything the user entered, and starts no agent.
+The form opens already filled with TRB-JS-001, so a first-time user can start without typing. If a field is invalid, including being over its maximum length or a list having too many items, the application names that field, says what is wrong, keeps everything the user entered, and starts no agent.
 
 ---
 
@@ -442,6 +442,24 @@ A retry must not cause a failed output to appear as a completed verdict.
 
 Retry repeats only the failed execution, with the same inputs. Completed executions are never run again within the same run.
 
+### 7.7 Run concurrency and daily model-call limit
+
+The application must protect the free model quota.
+
+**One active run at a time**
+
+A run is active from its creation until all four advocate attempts and all three judge attempts are `COMPLETED`. A run with a failed attempt remains active and blocks new runs until it is completed through retry. While a run is active, the application must reject a request to start another run with a clear explanation. It must create no run, no agent attempt and no model call.
+
+**Daily model-call limit**
+
+The application must enforce a configurable daily limit on model calls, set by `DAILY_MODEL_CALL_LIMIT`. The default is 42 calls per UTC day. The limit counts every call sent to the model provider, including provider errors, timeouts, invalid answers and all retries. Calls refused before a provider request starts do not count. The count must be stored in the database so that a server restart or redeployment does not reset it. It resets at 00:00 UTC.
+
+Before creating a run, the application checks that at least 7 model calls remain available for that UTC day. If fewer remain, it rejects the request with a clear explanation, creates no run or agent attempt, and starts no agent.
+
+Before every model call, including a retry, the application checks the stored count. If the limit has been reached, no provider request starts. If this happens during a run, the affected attempt is recorded as `FAILED` with a clear “daily model call limit reached” reason. A same-day retry request is rejected with a clear explanation and starts no agent. The user sees why no call was made and can retry after 00:00 UTC.
+
+The limit must not be exceeded, even when advocates or judges run in parallel or the server restarts mid-run.
+
 ---
 
 ## 8. Evidence and reasoning rules
@@ -506,6 +524,7 @@ Display:
 - Agreed facts.
 - Open questions.
 - Evidence restrictions.
+- This notice: “Do not enter personal or confidential information. Runs are public and text is sent to an external model provider.”
 - The case submission or confirmation action.
 
 **Screen 3 — Execution progress**
@@ -770,6 +789,10 @@ The project is considered complete only when the following criteria can be check
 | AC-16 | GitHub repository is public and auditable | Inspect repository and commit history |
 | AC-17 | An invalid charge sheet is rejected, the faulty field is named, and no agent starts | Submit a charge sheet with an empty question |
 | AC-18 | No judge starts while any advocate result is missing or failed | Force one advocate to fail and inspect the judge records |
+| AC-19 | An over-length charge sheet field or list is rejected, the faulty field is named, and no agent starts | Submit a charge sheet with a title over 200 characters and a fact item over 1,000 characters; inspect the response and agent records |
+| AC-20 | Only one run is active at a time; a second start is refused clearly and starts no agent | Start a run, attempt another start before all seven attempts complete, and inspect runs, attempts and model calls |
+| AC-21 | The configurable daily model-call limit counts every provider call including retries, persists across restarts, and blocks provider calls when reached | With simulated answers and a small limit, consume calls using success, failure and retry cases; inspect the stored counter, clear refusal messages and that no provider call occurs after the limit |
+| AC-22 | The charge sheet form displays the public and confidentiality notice | Inspect the charge sheet form |
 
 ### Final completion condition
 
@@ -807,6 +830,7 @@ Constraints these choices must respect:
 - A run makes 7 model calls. On 20 December 2026 OpenRouter's documentation gave accounts with less than 10 credits purchased a limit of 20 requests a minute and 50 a day on free models, which is at most 7 full runs a day. Automated tests must therefore use recorded or simulated answers, not live calls.
 - A run can outlast the request time limit of some hosting plans. The chosen host must support the run, or the workflow must be split into shorter calls.
 - The database must survive a restart or a new deployment, so a file on temporary disk is not enough.
+- The workflow must allow at most one active run and enforce a configurable daily model-call limit (default 42, counting retries) stored in the database. Charge-sheet fields and lists must respect the maximum lengths in section 4.3.
 
 The implementation must not change the course's required Tribunal behavior merely to simplify the code.
 
@@ -842,6 +866,9 @@ If an implementation decision appears to conflict with the supplied materials, t
 | 1.1 | Added the paths that go wrong (7.6) and AC-18 | Session 4 requires the user flow to include them |
 | 1.1 | Excluded later events mentioned in advocate profiles (8.3) | They conflict with the rule against hindsight |
 | 1.1 | Added constraints on open decisions (15) | Free-tier and hosting limits affect the design |
+| 1.2 | Added maximum lengths for charge-sheet fields and lists (4.3, AC-19) | Bound input size and reject over-long submissions clearly |
+| 1.2 | Added one-active-run and daily model-call limit rules (7.7, AC-20, AC-21) | Protect the free OpenRouter quota, including retries and restarts |
+| 1.2 | Added public/confidentiality notice on the charge-sheet form (9.1, AC-22) | Make public visibility and external model submission clear to users |
 
 ---
 

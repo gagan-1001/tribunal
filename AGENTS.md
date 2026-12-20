@@ -6,15 +6,18 @@ Read this file before every task. `SPECIFICATION.md` says what to build. This fi
 
 Tribunal is a web application. A user submits a charge sheet, four advocate agents argue it, three judge agents rule on it, and the user sees three separate verdicts.
 
-Current state: documents only. No stack has been chosen and no application code exists.
+Current state: the stack and build plan are approved in `docs/PLAN.md`. Step 0 (plan and records only) has been done; no application code exists yet. Only build steps 0–2 are targeted before the 22 December 2026, 12:00 checkpoint.
+
+Approved stack: React + Vite + TypeScript frontend; Node.js + Fastify + TypeScript backend on Render Free; Neon Free Postgres; OpenRouter model `z-ai/glm-5.3:free`. Protected limits are in `SPECIFICATION.md`: one active run, configurable daily model-call limit (default 42), 180-second configurable per-call timeout, and charge-sheet maximum lengths.
 
 ## Sources, in order of authority
 
 1. `docs/case/`: case facts, profiles and required output formats. Do not reword these files.
 2. `SPECIFICATION.md`: required behaviour and acceptance criteria.
 3. `docs/DECISIONS.md`: choices already made.
+4. `docs/PLAN.md`: approved build plan, stack, limits, schedule and build steps.
 
-If two sources conflict, or something is missing, stop and ask. Do not fill the gap with an assumption.
+If two sources conflict, or something is missing, stop and ask. Do not fill the gap with an assumption. Stop and ask before choosing a different model, or if Render or Neon asks for payment.
 
 ## Rules that must never be broken
 
@@ -44,4 +47,12 @@ If two sources conflict, or something is missing, stop and ask. Do not fill the 
 
 ## Commands
 
-None yet. Add install, run, test and deploy commands here once the stack is approved.
+The stack is approved. These commands are planned and will be wired in build step 1; update this list if the scaffold uses different names:
+
+- Install: `npm install`
+- Dev: `npm run dev`
+- Typecheck: `npm run typecheck`
+- Test: `npm test` (simulated model only; never live OpenRouter calls)
+- Build: `npm run build`
+- Database migrations: `npm run db:migrate`
+- Deploy: Render auto-deploy from the public GitHub repository; set server-side `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `DATABASE_URL`, `DAILY_MODEL_CALL_LIMIT` and `MODEL_CALL_TIMEOUT_MS` in Render/Neon as appropriate
