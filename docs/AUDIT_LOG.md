@@ -54,6 +54,32 @@ Newest entry last. Each entry covers one turn of work.
   - First built-start check script failed after `/api/health` because it assigned to PowerShell's read-only `$home` variable; reran with a different variable name and confirmed `/` serves the built page.
   - Dev check attempts using `127.0.0.1:5173` did not connect because Vite was listening on `localhost` (IPv6 `::1`); confirmed the dev proxy and page using `http://localhost:5173` and cleaned up the processes.
 
+## Turn 4: record step 1 deployment and implement step 2 (2026-12-20)
+
+- **Intent:** record that step 1 is complete and deployed on Render Free at `https://tribunal-paq5.onrender.com` from commit `0a4ba14`, with build command `npm ci --include=dev && npm run build`, start command `npm start`, health check path `/api/health`, and live page plus `/api/health` checked on 2026-12-20 and both returning HTTP 200. Then implement only build step 2: TRB-JS-001 charge sheet as structured data with every field in `SPECIFICATION.md` section 4.3 using the exact wording of `docs/case/charge-sheet.md`, a case-file loader that works in development and from the built app, and a server-side charge-sheet validator with required fields, types, list sizes, maximum lengths in Unicode code points and only the two allowed verdicts. Do not start step 3 and do not add screens, API endpoints or database code. Do not change `docs/case/` and do not commit.
+- **Prompt:** student message of 2026-12-20 specifying the deployment record and step 2 scope (no prompt file added).
+- **Agent and model:** OpenCode, DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free`).
+- **Commit before the run:** `0a4ba14` ("Add app skeleton with health check, environment validation and tests"); working tree was clean.
+- **Plan approved:** yes, with scope fixed by the student: record step 1 deployment, implement only step 2, and stop and ask if specification and case file conflict. Checked `SPECIFICATION.md` section 4.3 against `docs/case/charge-sheet.md`; no conflict found. `docs/case/` was not modified.
+- **Changes:**
+  - Recorded step 1 completion and deployment in `README.md` (live URL, health check, commit `0a4ba14`, commands, live check on 2026-12-20) and `AGENTS.md` (current state and deploy commands).
+  - Added `server/src/validation/charge-sheet.ts`: section 4.3 `ChargeSheet` type, all required fields, maximum lengths counted with `[...text]`, whitespace-only text treated as empty without trimming, list size and item limits, strict `allowedVerdicts` checking (exactly `JUSTIFIED` and `NOT JUSTIFIED` once each), unknown-field rejection, all issues reported at once as `{ field, item?, message }` with 1-based list item numbers, non-object rejection, and returning the original submitted object unchanged on success.
+  - Added `server/src/case/loader.ts`, `server/src/case/trb-js-001.ts` and `server/src/case/index.ts`: verbatim case-file loading with path-traversal rejection; TRB-JS-001 structured defaults matching the case file field for field and deeply frozen.
+  - Added `scripts/copy-case-assets.mjs` and changed `build:server` to copy `docs/case` into `dist/server/case-assets`; updated `server/src/index.ts` to load all case files and validate the TRB-JS-001 defaults at startup with a clear failure if missing.
+  - Added `tests/case-charge-sheet.test.ts` (independent markdown parser cross-checking every field), `tests/case-loader.test.ts` and `tests/charge-sheet-validator.test.ts` (valid case, items matching the case file, each field missing/empty/spaces/wrong type, limits at and over with emoji, verdict errors, combined errors, non-object input, and no trimming or mutation).
+  - Updated `docs/DECISIONS.md` and this log. No screens, API endpoints or database code; no changes to `docs/case/`; no commit.
+- **Verification:**
+  - `npm run typecheck`: passed (server, tests and frontend).
+  - `npm test`: passed, 7 test files and 152 tests.
+  - `npm run build`: passed; Vite built `dist/web/index.html` and assets, `tsc` built `dist/server`, and `scripts/copy-case-assets.mjs` copied case assets to `dist/server/case-assets`.
+  - Built loader check: resolved case directory was `dist/server/case-assets`, loaded all 9 case files verbatim, and `validateChargeSheet(TRB_JS_001_CHARGE_SHEET)` returned `ok: true`.
+  - Built app check: started `dist/server/index.js` with `PORT=4315`; logged `Loaded 9 case files; TRB-JS-001 charge sheet is valid.` and `Tribunal server listening on 0.0.0.0:4315`; `GET /api/health` returned HTTP 200 `{"status":"ok"}`; `GET /` returned HTTP 200 containing the Tribunal page. Process was stopped afterwards.
+  - Acceptance criteria: AC-01 backend validation part, AC-17 validator naming fields, AC-19 length rejection and no-side-effect validator behavior checked by tests. These are only partly met until the form (step 10a), HTTP API (step 9) and workflow/storage (steps 3 and 7) exist to show the rejection in the app and prove no run/attempt row is created. No database, screen or API code exists in step 2.
+  - `git diff --check`: no errors; `docs/case/` unchanged.
+- **Failures and how they were handled:**
+  - First `npm run typecheck` failed with 3 errors: `tests/case-charge-sheet.test.ts` line 103 (`TS2322`: test parser returned a string for `exclusions` instead of a list) and `tests/charge-sheet-validator.test.ts` lines 443 and 447 (`TS2345`: passed `unknown` property to `countCodePoints`). The same test-parser mistake made the first `npm test` fail 1 of 152 tests (exclusions string versus array). Fixed the parser to wrap the exclusion line in an array and used typed local strings in the code-point test; typecheck passed and all 152 tests then passed.
+  - First built-loader check used a PowerShell inline `node -e` command; PowerShell stripped the double quotes from the JavaScript and Node failed with `SyntaxError: Unexpected token '.'`. Reran the same check from a temporary script and got the built-loader and built-app results above.
+
 ## Template for later turns
 
 - **Intent:**

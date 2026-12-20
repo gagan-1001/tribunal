@@ -2,7 +2,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { createApp } from './app.js';
+import { loadAllCaseFiles } from './case/loader.js';
+import { TRB_JS_001_CHARGE_SHEET } from './case/trb-js-001.js';
 import { EnvironmentValidationError, loadConfig, type AppConfig } from './config.js';
+import { validateChargeSheet } from './validation/charge-sheet.js';
 
 dotenv.config({ quiet: true });
 
@@ -15,6 +18,20 @@ try {
   } else {
     console.error('Failed to load environment configuration.');
   }
+  process.exit(1);
+}
+
+try {
+  const caseFiles = await loadAllCaseFiles();
+  const defaultChargeSheet = validateChargeSheet(TRB_JS_001_CHARGE_SHEET);
+  if (!defaultChargeSheet.ok) {
+    throw new Error('Default charge sheet is invalid.');
+  }
+  console.log(
+    `Loaded ${caseFiles.length} case files; ${TRB_JS_001_CHARGE_SHEET.caseId} charge sheet is valid.`,
+  );
+} catch {
+  console.error('Failed to load case files or the default charge sheet.');
   process.exit(1);
 }
 

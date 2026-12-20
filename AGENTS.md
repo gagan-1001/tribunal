@@ -6,7 +6,9 @@ Read this file before every task. `SPECIFICATION.md` says what to build. This fi
 
 Tribunal is a web application. A user submits a charge sheet, four advocate agents argue it, three judge agents rule on it, and the user sees three separate verdicts.
 
-Current state: the stack and build plan are approved in `docs/PLAN.md`. Step 0 (plan and records only) and the local part of build step 1 are done: React + Vite + TypeScript frontend in `web/`, Fastify + TypeScript backend in `server/` serving the built frontend, `GET /api/health`, health-status page and environment validation. Step 1 is not deployed yet and step 2 has not started. Only build steps 0–2 are targeted before the 22 December 2026, 12:00 checkpoint.
+Current state: the stack and build plan are approved in `docs/PLAN.md`. Steps 0 and 1 are done. Step 1 is complete and deployed on Render Free at https://tribunal-paq5.onrender.com from commit `0a4ba14`; the build command is `npm ci --include=dev && npm run build`, the start command is `npm start`, and the health check path is `/api/health`. The live page and `/api/health` were checked on 2026-12-20 and both returned HTTP 200.
+
+Step 2 is implemented locally (not committed or deployed in this turn): the case asset loader works from source and from the built app, the TRB-JS-001 charge sheet is available as structured defaults, and the server-side charge-sheet validator enforces every field in specification section 4.3 with maximum lengths and structured errors. No screens, API endpoints or database code exist yet, and step 3 has not started. Only build steps 0–2 are targeted before the 22 December 2026, 12:00 checkpoint.
 
 Approved stack: React + Vite + TypeScript frontend; Node.js + Fastify + TypeScript backend on Render Free; Neon Free Postgres; OpenRouter model `z-ai/glm-5.3:free`. Protected limits are in `SPECIFICATION.md`: one active run at a time (a run is active only while it has a `PENDING` or `RUNNING` attempt or is about to start its judge stage; a run stopped with a failed attempt is incomplete, not active, does not block new runs, keeps its failures visible and can be retried later; a retry is refused while another run is active), configurable daily model-call limit (default 42), 180-second configurable per-call timeout, and charge-sheet maximum lengths.
 
@@ -53,7 +55,7 @@ Node.js `24.22.1` is pinned in `package.json`. Run commands from the repository 
 - Dev: `npm run dev` (Fastify on `PORT` default `3000`; Vite on `http://localhost:5173` proxying `/api` to Fastify)
 - Typecheck: `npm run typecheck`
 - Test: `npm test` (simulated data only; never live OpenRouter calls)
-- Build: `npm run build` (frontend to `dist/web`, server to `dist/server`)
+- Build: `npm run build` (frontend to `dist/web`, server to `dist/server`; copies `docs/case` to `dist/server/case-assets` for the built app)
 - Start built app: `npm start` (serves `dist/web` from `dist/server/index.js`, listens on `0.0.0.0` and `PORT` default `3000`)
 - Database migrations: `npm run db:migrate` (to be added in build step 3)
-- Deploy: not done yet; planned for Render auto-deploy from the public GitHub repository; set server-side `PORT`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `DATABASE_URL`, `DAILY_MODEL_CALL_LIMIT` and `MODEL_CALL_TIMEOUT_MS` in Render/Neon as appropriate. `DATABASE_URL` is optional until step 3 and `OPENROUTER_API_KEY` is optional until step 6; invalid values stop startup without printing values.
+- Deploy: deployed on Render Free at https://tribunal-paq5.onrender.com (health check path `/api/health`; build command `npm ci --include=dev && npm run build`; start command `npm start`; Render auto-deploys from the public GitHub repository). Set server-side `PORT`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `DATABASE_URL`, `DAILY_MODEL_CALL_LIMIT` and `MODEL_CALL_TIMEOUT_MS` in Render/Neon as appropriate. `DATABASE_URL` is optional until step 3 and `OPENROUTER_API_KEY` is optional until step 6; invalid values stop startup without printing values.
