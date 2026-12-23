@@ -3,6 +3,9 @@ import type { Database, QueryResult, SqlClient } from './database.js';
 
 const { Pool } = pg;
 
+/** Fail instead of hanging when the database cannot be reached. */
+export const PG_CONNECTION_TIMEOUT_MS = 15_000;
+
 export interface PoolErrorEmitter {
   on(event: 'error', listener: (error: Error) => void): unknown;
 }
@@ -94,7 +97,10 @@ export async function withCheckedOutPgClient<T>(
 }
 
 export function createPgDatabase(databaseUrl: string): Database {
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    connectionTimeoutMillis: PG_CONNECTION_TIMEOUT_MS,
+  });
   attachPoolErrorHandler(pool, databaseUrl);
 
   return {

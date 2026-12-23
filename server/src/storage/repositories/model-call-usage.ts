@@ -35,6 +35,23 @@ export async function claimModelCall(
   return { claimed: false, calls: currentRow.calls, dayUtc: currentRow.day_utc };
 }
 
+/** Reads the stored count for the current UTC day without claiming a call. */
+export async function getTodayModelCallUsage(
+  client: SqlClient,
+): Promise<{ readonly dayUtc: string; readonly calls: number }> {
+  const result = await client.query<{ day_utc: string; calls: number }>(
+    `SELECT
+       (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date::text AS day_utc,
+       COALESCE(
+         (SELECT calls FROM model_call_usage
+          WHERE day_utc = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date),
+         0
+       )::integer AS calls`,
+  );
+  const row = result.rows[0]!;
+  return { dayUtc: row.day_utc, calls: row.calls };
+}
+
 export async function getModelCallUsage(
   client: SqlClient,
   dayUtc: string,

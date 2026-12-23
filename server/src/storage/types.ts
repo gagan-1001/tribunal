@@ -22,6 +22,12 @@ export type AttemptStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
 export const ACTIVE_RUN_MESSAGE =
   'Another run is active. It must finish or stop before another run or retry can start.';
 
+export const DAILY_LIMIT_FAILURE_CODE = 'DAILY_LIMIT';
+export const DAILY_LIMIT_FAILURE_SUMMARY = 'Daily model call limit reached';
+export const DAILY_LIMIT_MESSAGE = 'Daily model call limit reached. Try again after 00:00 UTC.';
+export const INTERRUPTED_FAILURE_CODE = 'INTERRUPTED';
+export const INTERRUPTED_FAILURE_SUMMARY = 'Failed: interrupted';
+
 export const ATTEMPT_NOT_FOUND_MESSAGE = 'The agent attempt was not found.';
 export const ATTEMPT_NOT_FAILED_MESSAGE = 'Only a failed attempt can be retried.';
 export const ATTEMPT_NOT_LATEST_MESSAGE =
@@ -121,6 +127,8 @@ export interface CreateJudgeAttemptsInput {
 
 export interface RetryFailedAttemptInput {
   readonly attemptId: string;
+  /** When set, a retry is refused if the UTC day has no calls left. */
+  readonly dailyLimit?: number;
 }
 
 export type RetryFailedAttemptResult =
@@ -130,7 +138,12 @@ export type RetryFailedAttemptResult =
     }
   | {
       readonly ok: false;
-      readonly code: 'ACTIVE_RUN' | 'ATTEMPT_NOT_FOUND' | 'ATTEMPT_NOT_FAILED' | 'ATTEMPT_NOT_LATEST';
+      readonly code:
+        | 'ACTIVE_RUN'
+        | 'ATTEMPT_NOT_FOUND'
+        | 'ATTEMPT_NOT_FAILED'
+        | 'ATTEMPT_NOT_LATEST'
+        | 'DAILY_LIMIT';
       readonly message: string;
     };
 
@@ -153,3 +166,31 @@ export interface ClaimModelCallResult {
   readonly calls: number;
   readonly dayUtc: string;
 }
+
+export interface ClaimAttemptCallInput {
+  readonly attemptId: string;
+  readonly dailyLimit: number;
+}
+
+export type ClaimAttemptCallResult =
+  | { readonly claimed: true; readonly attempt: AgentAttemptRecord }
+  | {
+      readonly claimed: false;
+      readonly code: 'DAILY_LIMIT';
+      readonly attempt: AgentAttemptRecord;
+    }
+  | {
+      readonly claimed: false;
+      readonly code: 'NOT_RUNNABLE';
+      readonly attempt: AgentAttemptRecord | null;
+    };
+
+export interface CreateJudgeAttemptsIfReadyInput {
+  readonly runId: string;
+  readonly judgeSnapshots: Readonly<Record<JudgeKey, InputSnapshot>>;
+}
+
+export type CreateJudgeAttemptsIfReadyResult =
+  | { readonly created: true; readonly attempts: readonly AgentAttemptRecord[] }
+  | { readonly created: false };
+
