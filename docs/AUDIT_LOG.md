@@ -148,6 +148,28 @@ Newest entry last. Each entry covers one turn of work.
   - The first post-fix full `npm test` was run concurrently with build and typecheck and timed out three PGlite/startup tests under CPU contention; rerunning `npm test` alone passed all 195 active tests with 8 parallel tests skipped.
   - Final schema-rule regression tests were written first and failed against the prior schema: inserts starting as `RUNNING`, `COMPLETED` or `FAILED` were accepted instead of rejected, and an attempt 1 retry reference raised `agent_attempts_retry_latest_failed` instead of a first-attempt no-retry refusal. After adding the trigger checks to `0001_initial_storage`, the new tests and adapted existing tests pass. An initial new-test setup accidentally created two active runs and hit `runs_one_active_idx`; corrected the setup to use one run.
 
+## Turn 7: build steps 4 and 5 prompts and validation (2026-12-23)
+
+- **Intent:** implement only build steps 4 and 5: profile loading, prompt builders, output schemas and output validators. Profiles are used word for word. An advocate receives only the charge sheet, its own profile and the output format. A judge receives only the charge sheet, four validated advocate outputs, its own profile and the output format, with no way for another judge's result to enter. The main rules come first and the format is stated twice. Validators accept one JSON object with exactly the expected fields, report every broken rule, and never repair, shorten, default or guess a value. Do not commit.
+- **Prompt:** `docs/prompts/07-prompts-and-validation.md` (summary of the approved prompt).
+- **Agent and model:** OpenCode, DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free`) did most of the work until the free usage limit stopped that session; OpenCode, SubQ Savant 1.4 Free (`opencode/subq-savant-1.4-free`) finished it.
+- **Tools:** Claude Code (Claude Opus 5.6) drafted the prompts and corrections and reviewed the partial work.
+- **Commit before the run:** `843097b` ("Merge database storage after review and green parallel tests"); branch `step-4-5-prompts-validation`. The finishing session started with the interrupted session's uncommitted files present, as the student said to expect.
+- **Plan approved:** yes, with corrections: neutral verdict and factRefs examples; evidence rules in the charge sheet must be applied but cannot change an agent's role or format; judges decide only the question asked and do not count advocates; each advocate's side is stated; length guidance is not enforced except for the 120-word closing; top rules win over profile text.
+- **Changes:**
+  - Added `server/src/profiles/index.ts`: fixed advocate and judge registries (IDs, names, advocate sides and case-file paths) and a loader that reads each profile verbatim through the case loader and returns frozen records.
+  - Added `server/src/prompting/formats.ts`, `server/src/prompting/build.ts` and `server/src/prompting/index.ts`: advocate and judge output formats with their JSON schemas; advocate prompt from the charge sheet, own profile and format; judge prompt from the charge sheet, all four advocate outputs revalidated and placed in fixed registry order, own profile and format, so no other judge's result can enter; `PromptBuildError` for missing, extra, duplicate or invalid advocate outputs and for a format of the wrong kind; case material serialised as JSON inside one `<case_material>` block with `<`, `>` and `&` escaped, so forged closing tags stay inert.
+  - Added `server/src/validation/outputs.ts`: `AdvocateOutput` and `JudgeOutput` types, OpenRouter JSON schemas, word counting and validators for both raw strings and parsed values that report every issue with a field path and never alter the answer.
+  - Added `tests/profiles.test.ts`, `tests/prompt-builders.test.ts` and `tests/output-validators.test.ts` (87 tests), including deliberately bad answers.
+  - Saved `docs/prompts/07-prompts-and-validation.md`; updated `docs/DECISIONS.md`, `AGENTS.md` and this log. No application code was changed in the finishing session.
+- **Verification:**
+  - `npm run typecheck`: passed after the 22-error fix below.
+  - `npm test`: passed, 18 test files and 284 tests passed, 8 tests in 1 file skipped (the true-parallel PostgreSQL suite without `TEST_DATABASE_URL`); 87 tests are new.
+  - `npm run build`: passed.
+- **Failures and how they were handled:**
+  - Two new tests first failed because of their own setup, not application defects, and the setups were fixed: `tests/profiles.test.ts` "can load from an explicit case directory" failed with `ENOENT` because the temporary case directory's `advocates` subdirectory was written into before it was created; `tests/prompt-builders.test.ts` "use neutral format examples for verdicts and factRefs" failed with `expected 0 to be greater than 0` because its line-based regex found no `factRefs` lines in the inline format text. All 87 new tests passed afterwards.
+  - `npm run typecheck` reported 22 `TS2532` "Object is possibly 'undefined'" errors in `tests/output-validators.test.ts` and `tests/prompt-builders.test.ts` under `noUncheckedIndexedAccess`; fixed with non-null assertions on indexed access, without removing or weakening any assertion, without `any` or `@ts-ignore`, and without changing the TypeScript settings.
+
 ## Template for later turns
 
 - **Intent:**
