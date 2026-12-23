@@ -6,6 +6,7 @@ import { runMigrations } from '../server/src/storage/migrate.js';
 import { createPgDatabase } from '../server/src/storage/pg.js';
 import {
   createJudgeAttempts,
+  createJudgeAttemptsIfReady,
   markAttemptCompleted,
   markAttemptFailed,
   markAttemptRunning,
@@ -214,6 +215,56 @@ describePostgres('true parallel PostgreSQL', () => {
 
     const usage = await getModelCallUsage(db, accepted[0]!.dayUtc);
     expect(usage?.calls).toBe(5);
+  });
+
+  it('creates exactly three judge attempts when the last two advocates finish together', async () => {
+    const chargeSheet = await saveChargeSheet(db, TRB_JS_001_CHARGE_SHEET);
+    const started = await startRun(db, {
+      chargeSheetId: chargeSheet.id,
+      advocateSnapshots: makeAdvocateSnapshots(),
+    });
+    if (!started.ok) throw new Error('Expected startRun to succeed');
+
+    const [first, second, third, fourth] = started.attempts;
+    for (const attempt of [first!, second!]) {
+      await markAttemptRunning(db, attempt.id);
+      await markAttemptCompleted(db, attempt.id, {
+        rawResponse: '{"position":"completed"}',
+        parsedOutput: { position: 'completed' },
+      });
+    }
+    await markAttemptRunning(db, third!.id);
+    await markAttemptRunning(db, fourth!.id);
+    await Promise.all([
+      markAttemptCompleted(db, third!.id, {
+        rawResponse: '{"position":"completed"}',
+        parsedOutput: { position: 'completed' },
+      }),
+      markAttemptCompleted(db, fourth!.id, {
+        rawResponse: '{"position":"completed"}',
+        parsedOutput: { position: 'completed' },
+      }),
+    ]);
+
+    const gates = await Promise.all([
+      createJudgeAttemptsIfReady(db, {
+        runId: started.run.id,
+        judgeSnapshots: makeJudgeSnapshots(),
+      }),
+      createJudgeAttemptsIfReady(db, {
+        runId: started.run.id,
+        judgeSnapshots: makeJudgeSnapshots(),
+      }),
+    ]);
+    expect(gates.filter((gate) => gate.created)).toHaveLength(1);
+
+    const judges = await db.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM agent_attempts
+       WHERE run_id = $1 AND stage = 'JUDGE'`,
+      [started.run.id],
+    );
+    expect(judges.rows[0]!.count).toBe('3');
+    expect((await getRun(db, started.run.id))?.isActive).toBe(true);
   });
 
   it('serialises two concurrent migration runs and creates one judge stage after the advocate gate', async () => {

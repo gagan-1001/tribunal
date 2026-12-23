@@ -10,3 +10,4 @@ One rule per line, added only from failures recorded in `docs/AUDIT_LOG.md`.
 - Run nontrivial Node checks from a script file instead of an inline PowerShell `node -e` string whose quotes PowerShell may strip.
 - Test repeated and out-of-order actions, not only the expected sequence.
 - Set an explicit 60-second or longer timeout on tests that start PGlite in a child process; the global timeout does not override a shorter per-test limit, and full-suite load can exceed 30 seconds.
+- Repeat idempotent database steps after temporary connection errors, but never repeat a claim or a model call, and re-read the saved row when a reply may have been lost.

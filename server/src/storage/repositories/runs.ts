@@ -4,10 +4,15 @@ import { RUN_COLUMNS, type RunRow } from '../rows.js';
 import {
   ACTIVE_RUN_MESSAGE,
   ADVOCATE_KEYS,
+  type AgentAttemptRecord,
+  type ChargeSheetInput,
+  type InputSnapshot,
+  type AdvocateKey,
   type RunRecord,
   type StartRunInput,
   type StartRunResult,
 } from '../types.js';
+import { saveChargeSheet } from './charge-sheets.js';
 import { insertAttemptRow } from './insert-attempt.js';
 
 export function toRunRecord(row: RunRow): RunRecord {
@@ -30,36 +35,80 @@ export async function getRun(client: SqlClient, runId: string): Promise<RunRecor
   return row === undefined ? null : toRunRecord(row);
 }
 
+async function insertRunWithAdvocateAttempts(
+  tx: SqlClient,
+  input: StartRunInput,
+): Promise<{
+  readonly run: RunRecord;
+  readonly attempts: readonly AgentAttemptRecord[];
+}> {
+  const runResult = await tx.query<RunRow>(
+    `INSERT INTO runs (charge_sheet_id, started_at)
+     VALUES ($1, CURRENT_TIMESTAMP)
+     RETURNING ${RUN_COLUMNS}`,
+    [input.chargeSheetId],
+  );
+  const run = toRunRecord(runResult.rows[0]!);
+  const attempts: AgentAttemptRecord[] = [];
+
+  for (const agentKey of ADVOCATE_KEYS) {
+    attempts.push(
+      await insertAttemptRow(tx, {
+        runId: run.id,
+        agentKey,
+        stage: 'ADVOCATE',
+        attemptNumber: 1,
+        retryOfAttemptId: null,
+        inputSnapshot: input.advocateSnapshots[agentKey],
+      }),
+    );
+  }
+
+  const refreshed = await getRun(tx, run.id);
+  return { run: refreshed!, attempts };
+}
+
 export async function startRun(
   database: Database,
   input: StartRunInput,
 ): Promise<StartRunResult> {
   try {
     return await database.transaction(async (tx) => {
-      const runResult = await tx.query<RunRow>(
-        `INSERT INTO runs (charge_sheet_id, started_at)
-         VALUES ($1, CURRENT_TIMESTAMP)
-         RETURNING ${RUN_COLUMNS}`,
-        [input.chargeSheetId],
-      );
-      const run = toRunRecord(runResult.rows[0]!);
-      const attempts = [];
+      const { run, attempts } = await insertRunWithAdvocateAttempts(tx, input);
+      return { ok: true, run, attempts } as const;
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, 'runs_one_active_idx')) {
+      return { ok: false, code: 'ACTIVE_RUN', message: ACTIVE_RUN_MESSAGE };
+    }
+    throw error;
+  }
+}
 
-      for (const agentKey of ADVOCATE_KEYS) {
-        attempts.push(
-          await insertAttemptRow(tx, {
-            runId: run.id,
-            agentKey,
-            stage: 'ADVOCATE',
-            attemptNumber: 1,
-            retryOfAttemptId: null,
-            inputSnapshot: input.advocateSnapshots[agentKey],
-          }),
-        );
-      }
+export interface StartRunWithChargeSheetInput {
+  readonly chargeSheet: ChargeSheetInput;
+  readonly buildAdvocateSnapshots: (
+    chargeSheetId: string,
+  ) => Readonly<Record<AdvocateKey, InputSnapshot>>;
+}
 
-      const refreshed = await getRun(tx, run.id);
-      return { ok: true, run: refreshed!, attempts } as const;
+/**
+ * Saves the charge sheet, the run and the four advocate attempts in one
+ * transaction. A refusal (another active run) rolls everything back, so no
+ * charge sheet or attempt is left behind.
+ */
+export async function startRunWithChargeSheet(
+  database: Database,
+  input: StartRunWithChargeSheetInput,
+): Promise<StartRunResult> {
+  try {
+    return await database.transaction(async (tx) => {
+      const stored = await saveChargeSheet(tx, input.chargeSheet);
+      const { run, attempts } = await insertRunWithAdvocateAttempts(tx, {
+        chargeSheetId: stored.id,
+        advocateSnapshots: input.buildAdvocateSnapshots(stored.id),
+      });
+      return { ok: true, run, attempts } as const;
     });
   } catch (error) {
     if (isUniqueViolation(error, 'runs_one_active_idx')) {
