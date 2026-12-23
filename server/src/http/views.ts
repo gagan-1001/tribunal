@@ -4,6 +4,7 @@ import type {
   AttemptAuditView,
   AttemptView,
   RunStage,
+  RunSummaryView,
   RunView,
   StoredChargeSheetView,
 } from '../../../shared/api.js';
@@ -16,6 +17,7 @@ import {
   type AdvocateKey,
   type JudgeKey,
   type RunRecord,
+  type RunSummaryRecord,
   type StoredChargeSheet,
 } from '../storage/types.js';
 
@@ -37,6 +39,12 @@ function agentName(key: AgentKey): string {
 
 function agentStage(key: AgentKey): AgentStage {
   return isJudgeKey(key) ? 'JUDGE' : 'ADVOCATE';
+}
+
+/** The provider-reported model, kept only when it is real text. */
+function modelUsed(attempt: AgentAttemptRecord | undefined): string | null {
+  const used = attempt?.providerMetadata?.['modelUsed'];
+  return typeof used === 'string' && used !== '' ? used : null;
 }
 
 /** Plain messages for every rule a failed answer broke; never a repaired answer. */
@@ -76,6 +84,8 @@ export function toAttemptView(attempt: AgentAttemptRecord): AttemptView {
     failureCode: failed ? attempt.failureCode : null,
     failureSummary: failed ? attempt.failureSummary : null,
     brokenRules: failed ? brokenRules(attempt.failureDetails) : [],
+    modelRequested: attempt.inputSnapshot.modelId,
+    modelUsed: modelUsed(attempt),
     result: completed ? attempt.parsedOutput : null,
   };
 }
@@ -105,8 +115,8 @@ export interface RunViewInput {
   readonly run: RunRecord;
   readonly chargeSheet: StoredChargeSheet;
   readonly attempts: readonly AgentAttemptRecord[];
-  /** True when any run is active, including this one. */
-  readonly anyRunActive: boolean;
+  /** The one active run, if any. It may be this run. */
+  readonly activeRunId: string | null;
   /** True when today's model-call limit leaves no room for a retry. */
   readonly quotaExhausted: boolean;
 }
@@ -125,20 +135,27 @@ export function toRunView(input: RunViewInput): RunView {
       .filter((attempt) => attempt.agentKey === agentKey)
       .sort((left, right) => left.attemptNumber - right.attemptNumber);
     const latest = history[history.length - 1];
+    // This run being active (for example while another agent is retried) does
+    // not block a retry. Only a different active run does.
+    const differentRunActive =
+      input.activeRunId !== null && input.activeRunId !== run.id;
     const canRetry =
-      latest?.status === 'FAILED' && !input.anyRunActive && !input.quotaExhausted;
+      latest?.status === 'FAILED' && !differentRunActive && !input.quotaExhausted;
     return {
       id: agentKey,
       name: agentName(agentKey),
       stage: agentStage(agentKey),
       status: latest?.status ?? 'NOT_STARTED',
       canRetry,
+      modelRequested: latest?.inputSnapshot.modelId ?? null,
+      modelUsed: modelUsed(latest),
       attempts: history.map(toAttemptView),
     };
   });
 
   return {
     id: run.id,
+    version: run.version,
     stage,
     active: run.isActive,
     createdAt: iso(run.createdAt),
@@ -146,6 +163,19 @@ export function toRunView(input: RunViewInput): RunView {
     completedAt: isoOrNull(run.completedAt),
     chargeSheet: toStoredChargeSheetView(input.chargeSheet),
     agents,
+  };
+}
+
+export function toRunSummaryView(run: RunSummaryRecord): RunSummaryView {
+  return {
+    id: run.id,
+    version: run.version,
+    title: run.title,
+    stage: run.stage,
+    active: run.isActive,
+    createdAt: iso(run.createdAt),
+    startedAt: isoOrNull(run.startedAt),
+    completedAt: isoOrNull(run.completedAt),
   };
 }
 

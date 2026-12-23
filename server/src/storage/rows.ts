@@ -27,6 +27,7 @@ export interface ChargeSheetRow {
 export interface RunRow {
   readonly id: string;
   readonly charge_sheet_id: string;
+  readonly version: number;
   readonly is_active: boolean;
   readonly created_at: Date;
   readonly started_at: Date | null;
@@ -67,7 +68,7 @@ export const CHARGE_SHEET_COLUMNS = `
 `;
 
 export const RUN_COLUMNS = `
-  id, charge_sheet_id, is_active, created_at, started_at, completed_at
+  id, charge_sheet_id, version, is_active, created_at, started_at, completed_at
 `;
 
 export const ATTEMPT_COLUMNS = `

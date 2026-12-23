@@ -1,3 +1,4 @@
+import { modelForParticipant } from '../model/participants.js';
 import { buildInputSnapshot } from '../model/snapshot.js';
 import type { ModelCallMetadata, ModelCallResult, ModelClient } from '../model/types.js';
 import { ADVOCATE_IDS, type AdvocateId } from '../profiles/index.js';
@@ -24,18 +25,22 @@ import {
   INTERRUPTED_FAILURE_CODE,
   INTERRUPTED_FAILURE_SUMMARY,
   JUDGE_KEYS,
+  isTribunalVersion,
   type AgentAttemptRecord,
   type AgentKey,
   type AdvocateKey,
   type InputSnapshot,
   type JudgeKey,
   type MarkAttemptFailedInput,
+  type RunRecord,
   type StoredChargeSheet,
+  type TribunalVersion,
 } from '../storage/types.js';
 import {
   validateChargeSheet,
   type AllowedVerdict,
   type ChargeSheet,
+  type ChargeSheetValidationIssue,
 } from '../validation/charge-sheet.js';
 import {
   validateAdvocateOutput,
@@ -99,6 +104,41 @@ function metadataRecord(metadata: ModelCallMetadata): Record<string, unknown> {
   return { ...metadata };
 }
 
+type ParsedStartRunRequest =
+  | { readonly ok: true; readonly version: TribunalVersion; readonly chargeSheet: unknown }
+  | {
+      readonly ok: false;
+      readonly errors: readonly ChargeSheetValidationIssue[];
+    };
+
+/** POST /api/runs takes exactly `{ version: 1 | 2, chargeSheet: {...} }`. */
+function parseStartRunRequest(input: unknown): ParsedStartRunRequest {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return {
+      ok: false,
+      errors: [
+        {
+          field: 'version',
+          message: 'version is required and must be 1 or 2.',
+        },
+      ],
+    };
+  }
+  const record = input as Record<string, unknown>;
+  if (!isTribunalVersion(record.version)) {
+    return {
+      ok: false,
+      errors: [
+        {
+          field: 'version',
+          message: 'version is required and must be 1 or 2.',
+        },
+      ],
+    };
+  }
+  return { ok: true, version: record.version, chargeSheet: record.chargeSheet };
+}
+
 export function createTribunalWorkflow(options: TribunalWorkflowOptions): TribunalWorkflow {
   return new TribunalWorkflow(options);
 }
@@ -111,7 +151,7 @@ export function createTribunalWorkflow(options: TribunalWorkflowOptions): Tribun
 export class TribunalWorkflow {
   private readonly database: Database;
   private readonly modelClient: ModelClient;
-  private readonly modelId: string;
+  private readonly versionOneModelId: string;
   private readonly dailyLimit: number;
   private readonly profiles: TribunalWorkflowOptions['profiles'];
   private readonly log: WorkflowLogger;
@@ -121,7 +161,7 @@ export class TribunalWorkflow {
   constructor(options: TribunalWorkflowOptions) {
     this.database = options.database;
     this.modelClient = options.modelClient;
-    this.modelId = options.modelId;
+    this.versionOneModelId = options.versionOneModelId;
     this.dailyLimit = options.dailyModelCallLimit;
     this.profiles = options.profiles;
     this.log = options.log ?? ((message) => console.error(message));
@@ -133,7 +173,12 @@ export class TribunalWorkflow {
    * background. Tests can await waitForIdle() to wait until no work remains.
    */
   async startRun(input: unknown): Promise<StartRunOutcome> {
-    const validation = validateChargeSheet(input);
+    const request = parseStartRunRequest(input);
+    if (!request.ok) {
+      return { ok: false, code: 'INVALID_VERSION', errors: request.errors };
+    }
+
+    const validation = validateChargeSheet(request.chargeSheet);
     if (!validation.ok) {
       return { ok: false, code: 'INVALID_CHARGE_SHEET', errors: validation.errors };
     }
@@ -152,8 +197,9 @@ export class TribunalWorkflow {
     const chargeSheet = validation.chargeSheet;
     const started = await startRunWithChargeSheet(this.database, {
       chargeSheet,
+      version: request.version,
       buildAdvocateSnapshots: (chargeSheetId) =>
-        this.buildAdvocateSnapshots(chargeSheet, chargeSheetId),
+        this.buildAdvocateSnapshots(chargeSheet, chargeSheetId, request.version),
     });
     if (!started.ok) {
       return { ok: false, code: 'ACTIVE_RUN', message: started.message };
@@ -222,6 +268,7 @@ export class TribunalWorkflow {
   private buildAdvocateSnapshots(
     chargeSheet: ChargeSheet,
     chargeSheetId: string,
+    version: TribunalVersion,
   ): Record<AdvocateKey, InputSnapshot> {
     const snapshots = {} as Record<AdvocateKey, InputSnapshot>;
     for (const advocateKey of ADVOCATE_KEYS) {
@@ -229,7 +276,7 @@ export class TribunalWorkflow {
         chargeSheet,
         chargeSheetId,
         profile: this.profiles.advocates[advocateKey],
-        modelId: this.modelId,
+        modelId: modelForParticipant(version, advocateKey, this.versionOneModelId),
       });
     }
     return snapshots;
@@ -287,7 +334,7 @@ export class TribunalWorkflow {
     let chargeSheet: ChargeSheet;
     try {
       chargeSheet = toChargeSheet(
-        await this.retryDatabaseStep(() => this.getChargeSheetForRun(attempt.runId)),
+        (await this.retryDatabaseStep(() => this.getRunContext(attempt.runId))).chargeSheet,
       );
     } catch {
       await this.recordUnexpectedFailure(attempt);
@@ -406,7 +453,9 @@ export class TribunalWorkflow {
     }
   }
 
-  private async getChargeSheetForRun(runId: string): Promise<StoredChargeSheet> {
+  private async getRunContext(
+    runId: string,
+  ): Promise<{ readonly run: RunRecord; readonly chargeSheet: StoredChargeSheet }> {
     const run = await getRun(this.database, runId);
     if (run === null) {
       throw new Error('The run no longer exists.');
@@ -415,13 +464,13 @@ export class TribunalWorkflow {
     if (chargeSheet === null) {
       throw new Error('The charge sheet no longer exists.');
     }
-    return chargeSheet;
+    return { run, chargeSheet };
   }
 
   private async buildJudgeSnapshotsFromStoredOutputs(
     runId: string,
   ): Promise<Record<JudgeKey, InputSnapshot> | null> {
-    const stored = await this.getChargeSheetForRun(runId);
+    const { run, chargeSheet: stored } = await this.getRunContext(runId);
     const chargeSheet = toChargeSheet(stored);
     const attempts = await listAttemptsForRun(this.database, runId);
     const latest = latestAttemptsByAgent(attempts, 'ADVOCATE');
@@ -445,7 +494,7 @@ export class TribunalWorkflow {
         chargeSheet,
         chargeSheetId: stored.id,
         profile: this.profiles.judges[judgeKey],
-        modelId: this.modelId,
+        modelId: modelForParticipant(run.version, judgeKey, this.versionOneModelId),
         advocateOutputs,
       });
     }

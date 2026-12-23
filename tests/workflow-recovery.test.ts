@@ -16,6 +16,7 @@ import {
   allValidAgentReplies,
   judgeReply,
   makeWorkflow,
+  runRequest,
   validAdvocateOutputValue,
 } from './helpers/workflow.js';
 
@@ -154,7 +155,7 @@ describe('startup recovery', () => {
     );
     const workflow = await makeWorkflow(database, { modelClient: model });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await model.waitForInFlight('ADVOCATE', 4);
 

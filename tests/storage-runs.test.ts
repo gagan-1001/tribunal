@@ -9,7 +9,7 @@ import {
   retryFailedAttempt,
 } from '../server/src/storage/repositories/attempts.js';
 import { saveChargeSheet } from '../server/src/storage/repositories/charge-sheets.js';
-import { getRun, startRun } from '../server/src/storage/repositories/runs.js';
+import { getRun, listRecentRuns, startRun } from '../server/src/storage/repositories/runs.js';
 import { ACTIVE_RUN_MESSAGE } from '../server/src/storage/types.js';
 import { createTestDatabase } from './helpers/database.js';
 import { makeAdvocateSnapshots, makeJudgeSnapshots } from './helpers/fixtures.js';
@@ -38,6 +38,7 @@ describe('run active-state storage rules', () => {
     if (!first.ok) return;
 
     expect(first.run.isActive).toBe(true);
+    expect(first.run.version).toBe(1);
     expect(first.attempts).toHaveLength(4);
     expect(first.attempts.map((attempt) => attempt.agentKey).sort()).toEqual(
       ['daenerys-targaryen', 'grey-worm', 'jon-snow', 'tyrion-lannister'].sort(),
@@ -306,6 +307,32 @@ describe('run active-state storage rules', () => {
       'SELECT count(*)::text AS count FROM agent_attempts',
     );
     expect(attempts.rows[0]!.count).toBe('4');
+  });
+
+  it('lists the 20 newest runs, newest first, with no verdict data', async () => {
+    const { db, chargeSheet } = await setup();
+    const ids: string[] = [];
+    for (let index = 0; index < 21; index += 1) {
+      const inserted = await db.query<{ id: string }>(
+        `INSERT INTO runs (charge_sheet_id, version, created_at)
+         VALUES ($1, $2, $3) RETURNING id`,
+        [chargeSheet.id, index % 2 === 0 ? 1 : 2, new Date(Date.UTC(2026, 0, 1, 0, 0, index))],
+      );
+      ids.push(inserted.rows[0]!.id);
+    }
+
+    const runs = await listRecentRuns(db);
+    expect(runs).toHaveLength(20);
+    expect(runs.map((run) => run.id)).not.toContain(ids[0]);
+    expect(runs[0]!.id).toBe(ids[20]);
+    expect(runs.map((run) => run.id)).toEqual([...ids.slice(1)].reverse());
+    for (const run of runs) {
+      expect(run.title).toBe(TRB_JS_001_CHARGE_SHEET.title);
+      expect(run.stage).toBe('ADVOCATE');
+      expect(run.isActive).toBe(false);
+      expect(run).not.toHaveProperty('verdict');
+      expect(run).not.toHaveProperty('agents');
+    }
   });
 
   it('rejects manually changing runs.is_active', async () => {

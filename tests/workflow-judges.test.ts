@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { TRB_JS_001_CHARGE_SHEET } from '../server/src/case/trb-js-001.js';
+import { VERSION_TWO_MODELS } from '../server/src/model/participants.js';
 import { SimulatedModelClient } from './support/simulated.js';
 import { JUDGE_IDS, loadProfiles, type JudgeId } from '../server/src/profiles/index.js';
 import { listAttemptsForRun } from '../server/src/storage/repositories/attempts.js';
@@ -7,10 +8,12 @@ import { getRun } from '../server/src/storage/repositories/runs.js';
 import type { Database } from '../server/src/storage/database.js';
 import { createTestDatabase } from './helpers/database.js';
 import {
+  TEST_MODEL_ID,
   advocateReply,
   allValidAgentReplies,
   judgeReply,
   makeWorkflow,
+  runRequest,
 } from './helpers/workflow.js';
 
 const databases: Database[] = [];
@@ -39,7 +42,9 @@ const JUDGE_SENTINELS: Record<string, string> = {
 };
 
 describe('workflow judge isolation', () => {
-  it('gives each judge only the charge sheet, all advocate outputs and its own profile', async () => {
+  it.each([1, 2] as const)(
+    'gives each judge only the charge sheet, all advocate outputs and its own profile in version %i',
+    async (version) => {
     const database = await newDatabase();
     const profiles = await loadProfiles();
     const replies = {
@@ -63,7 +68,7 @@ describe('workflow judge isolation', () => {
     const model = new SimulatedModelClient([], { byAgent: replies });
     const workflow = await makeWorkflow(database, { modelClient: model });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET, version));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 
@@ -92,6 +97,11 @@ describe('workflow judge isolation', () => {
         expect(serialized).not.toContain(sentinel);
       }
       expect(request.profileId.startsWith('judge-')).toBe(true);
+      expect(request.modelId).toBe(
+        version === 1
+          ? TEST_MODEL_ID
+          : VERSION_TWO_MODELS[request.profileId as keyof typeof VERSION_TWO_MODELS],
+      );
       const ownProfile = profiles.judges[request.profileId as JudgeId];
       expect(request.messages[0]!.content).toContain(ownProfile.content);
       for (const otherId of JUDGE_IDS) {
@@ -125,7 +135,8 @@ describe('workflow judge isolation', () => {
 
     const run = await getRun(database, started.run.id);
     expect(run?.completedAt).not.toBeNull();
-  });
+    },
+  );
 
   it('leaves completed_at null until all three judges have a completed attempt', async () => {
     const database = await newDatabase();
@@ -134,7 +145,7 @@ describe('workflow judge isolation', () => {
     const model = new SimulatedModelClient([], { byAgent: replies });
     const workflow = await makeWorkflow(database, { modelClient: model });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 

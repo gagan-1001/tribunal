@@ -33,6 +33,60 @@ describe('database migrations', () => {
     expect(saved.caseId).toBe('TRB-JS-001');
   });
 
+  it('adds migration 0002 to a database that already has 0001 and saved runs', async () => {
+    const db = await createTestDatabase({ migrate: false });
+    databases.push(db);
+
+    const first = await runMigrations(db, [MIGRATIONS[0]!]);
+    expect(first.applied).toEqual(['0001_initial_storage']);
+
+    const chargeSheet = await saveChargeSheet(db, TRB_JS_001_CHARGE_SHEET);
+    // The deployed code inserts a run without naming a version.
+    const oldRun = await db.query<{ id: string }>(
+      `INSERT INTO runs (charge_sheet_id) VALUES ($1) RETURNING id`,
+      [chargeSheet.id],
+    );
+    const oldRunId = oldRun.rows[0]!.id;
+    const oldAttempt = await db.query<{ id: string }>(
+      `INSERT INTO agent_attempts (run_id, agent_key, stage, attempt_number, status, input_snapshot)
+       VALUES ($1, 'jon-snow', 'ADVOCATE', 1, 'PENDING', '{"modelId":"old/model"}'::jsonb)
+       RETURNING id`,
+      [oldRunId],
+    );
+
+    const second = await runMigrations(db);
+    expect(second.applied).toEqual(['0002_run_version']);
+
+    const existing = await db.query<{ version: number }>(
+      'SELECT version FROM runs WHERE id = $1',
+      [oldRunId],
+    );
+    expect(existing.rows[0]!.version).toBe(1);
+    const keptAttempt = await db.query<{ run_id: string }>(
+      'SELECT run_id FROM agent_attempts WHERE id = $1',
+      [oldAttempt.rows[0]!.id],
+    );
+    expect(keptAttempt.rows[0]!.run_id).toBe(oldRunId);
+
+    const versionTwo = await db.query<{ version: number }>(
+      `INSERT INTO runs (charge_sheet_id, version) VALUES ($1, 2) RETURNING version`,
+      [chargeSheet.id],
+    );
+    expect(versionTwo.rows[0]!.version).toBe(2);
+
+    await expect(
+      db.query(`INSERT INTO runs (charge_sheet_id, version) VALUES ($1, 3)`, [chargeSheet.id]),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    await expect(
+      db.query(`UPDATE runs SET version = 2 WHERE id = $1`, [oldRunId]),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'runs_version_immutable',
+      message: 'A run version cannot change after the run is created.',
+    });
+  });
+
   it('creates the approved tables with no overall verdict, winner or count columns', async () => {
     const db = await createTestDatabase();
     databases.push(db);
@@ -60,6 +114,7 @@ describe('database migrations', () => {
       'created_at',
       'started_at',
       'completed_at',
+      'version',
     ]);
 
     const attemptColumns = await db.query<{ column_name: string }>(

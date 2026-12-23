@@ -87,6 +87,33 @@ describe('output word counting', () => {
   });
 });
 
+const ALLOWED_SCHEMA_KEYWORDS = new Set([
+  'type',
+  'properties',
+  'required',
+  'additionalProperties',
+  'items',
+  'enum',
+]);
+
+/** Collects schema keywords, treating property names and enum values as data. */
+function collectSchemaKeywords(schema: unknown, keywords = new Set<string>()): Set<string> {
+  if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) {
+    return keywords;
+  }
+  for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
+    keywords.add(key);
+    if (key === 'properties' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      for (const child of Object.values(value as Record<string, unknown>)) {
+        collectSchemaKeywords(child, keywords);
+      }
+    } else if (key === 'items') {
+      collectSchemaKeywords(value, keywords);
+    }
+  }
+  return keywords;
+}
+
 describe('output schemas', () => {
   it('advocate schema requires exactly the six fields', () => {
     expect(ADVOCATE_OUTPUT_SCHEMA.required).toEqual([
@@ -98,11 +125,9 @@ describe('output schemas', () => {
       'closing',
     ]);
     expect(ADVOCATE_OUTPUT_SCHEMA.additionalProperties).toBe(false);
-    expect(ADVOCATE_OUTPUT_SCHEMA.properties.points.minItems).toBe(3);
-    expect(ADVOCATE_OUTPUT_SCHEMA.properties.points.maxItems).toBe(3);
+    expect(ADVOCATE_OUTPUT_SCHEMA.properties.points.type).toBe('array');
     expect(ADVOCATE_OUTPUT_SCHEMA.properties.points.items.additionalProperties).toBe(false);
-    expect(ADVOCATE_OUTPUT_SCHEMA.properties.points.items.properties.factRefs.minItems).toBe(1);
-    expect(ADVOCATE_OUTPUT_SCHEMA.properties.points.items.properties.factRefs.uniqueItems).toBe(true);
+    expect(ADVOCATE_OUTPUT_SCHEMA.properties.points.items.properties.factRefs.type).toBe('array');
   });
 
   it('judge schema requires exactly the six fields and exact verdicts', () => {
@@ -115,10 +140,22 @@ describe('output schemas', () => {
       'doubt',
     ]);
     expect(JUDGE_OUTPUT_SCHEMA.additionalProperties).toBe(false);
-    expect(JUDGE_OUTPUT_SCHEMA.properties.verdict.enum).toEqual(['JUSTIFIED', 'NOT JUSTIFIED']);
-    expect(JUDGE_OUTPUT_SCHEMA.properties.reasons.minItems).toBe(2);
+    expect(JUDGE_OUTPUT_SCHEMA.properties.verdict.enum).toEqual([
+      'JUSTIFIED',
+      'NOT JUSTIFIED',
+    ]);
+    expect(JUDGE_OUTPUT_SCHEMA.properties.reasons.type).toBe('array');
     expect(JUDGE_OUTPUT_SCHEMA.properties.reasons.items.additionalProperties).toBe(false);
-    expect(JUDGE_OUTPUT_SCHEMA.properties.reasons.items.properties.factRefs.minItems).toBe(1);
+    expect(JUDGE_OUTPUT_SCHEMA.properties.reasons.items.properties.factRefs.type).toBe('array');
+  });
+
+  it.each([
+    { name: 'advocate', schema: ADVOCATE_OUTPUT_SCHEMA },
+    { name: 'judge', schema: JUDGE_OUTPUT_SCHEMA },
+  ])('$name schema contains only the provider-safe keywords', ({ schema }) => {
+    const keywords = collectSchemaKeywords(schema);
+    expect(keywords.size).toBeGreaterThan(0);
+    expect([...keywords].filter((keyword) => !ALLOWED_SCHEMA_KEYWORDS.has(keyword))).toEqual([]);
   });
 });
 

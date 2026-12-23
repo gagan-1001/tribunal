@@ -4,6 +4,9 @@
 
 export type AllowedVerdict = 'JUSTIFIED' | 'NOT JUSTIFIED';
 
+/** Version 1: one model for all seven participants. Version 2: seven models. */
+export type TribunalVersion = 1 | 2;
+
 export type AdvocateId =
   | 'jon-snow'
   | 'tyrion-lannister'
@@ -91,6 +94,20 @@ export interface JudgeSummary {
   readonly philosophicalBasis: string;
 }
 
+export interface ParticipantModelInfo {
+  readonly id: AgentId;
+  readonly name: string;
+  readonly stage: AgentStage;
+  readonly model: string;
+}
+
+/** One Tribunal version, its short description and every participant's model. */
+export interface VersionInfo {
+  readonly version: TribunalVersion;
+  readonly description: string;
+  readonly participants: readonly ParticipantModelInfo[];
+}
+
 /** GET /api/case */
 export interface CaseInfo {
   readonly chargeSheet: ChargeSheet;
@@ -98,6 +115,7 @@ export interface CaseInfo {
   readonly notice: string;
   readonly advocates: readonly AdvocateSummary[];
   readonly judges: readonly JudgeSummary[];
+  readonly versions: readonly VersionInfo[];
 }
 
 export interface ApiErrorBody {
@@ -113,8 +131,11 @@ export interface ApiErrorResponse {
   readonly error: ApiErrorBody;
 }
 
-/** POST /api/runs accepts one charge sheet. */
-export type StartRunRequest = ChargeSheet;
+/** POST /api/runs accepts one version and one charge sheet. */
+export interface StartRunRequest {
+  readonly version: TribunalVersion;
+  readonly chargeSheet: ChargeSheet;
+}
 
 /** 202 response to POST /api/runs. */
 export interface StartRunAccepted {
@@ -135,6 +156,10 @@ export interface AttemptView {
   readonly failureSummary: string | null;
   /** Rules the answer broke, as plain messages. Empty unless the attempt FAILED. */
   readonly brokenRules: readonly string[];
+  /** The model saved in this attempt's input snapshot. */
+  readonly modelRequested: string;
+  /** The model the provider reported using, or null when it did not report one. */
+  readonly modelUsed: string | null;
   /** The validated result, only when the attempt is COMPLETED. */
   readonly result: Readonly<Record<string, unknown>> | null;
 }
@@ -145,6 +170,10 @@ export interface AgentView {
   readonly stage: AgentStage;
   readonly status: AgentStatus;
   readonly canRetry: boolean;
+  /** The latest attempt's requested model, or null when not started. */
+  readonly modelRequested: string | null;
+  /** The latest attempt's provider-reported model, or null. */
+  readonly modelUsed: string | null;
   /** Every attempt for this agent, oldest first. Empty when not started. */
   readonly attempts: readonly AttemptView[];
 }
@@ -157,6 +186,7 @@ export interface StoredChargeSheetView extends ChargeSheet {
 /** GET /api/runs/:id: the stored state, with no combined verdict anywhere. */
 export interface RunView {
   readonly id: string;
+  readonly version: TribunalVersion;
   readonly stage: RunStage;
   readonly active: boolean;
   readonly createdAt: string;
@@ -165,6 +195,18 @@ export interface RunView {
   readonly chargeSheet: StoredChargeSheetView;
   /** All seven agents in fixed order, including ones not started. */
   readonly agents: readonly AgentView[];
+}
+
+/** One entry of GET /api/runs: no charge sheet, no verdicts. */
+export interface RunSummaryView {
+  readonly id: string;
+  readonly version: TribunalVersion;
+  readonly title: string;
+  readonly stage: RunStage;
+  readonly active: boolean;
+  readonly createdAt: string;
+  readonly startedAt: string | null;
+  readonly completedAt: string | null;
 }
 
 /** 202 response to POST /api/attempts/:id/retry. */

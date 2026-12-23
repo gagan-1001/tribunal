@@ -295,4 +295,27 @@ export const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    version: '0002_run_version',
+    statements: [
+      // Existing rows and the previously deployed insert (which names no
+      // version) keep working as version 1.
+      `ALTER TABLE runs
+         ADD COLUMN version integer NOT NULL DEFAULT 1
+         CONSTRAINT runs_version_valid CHECK (version IN (1, 2))`,
+      `CREATE OR REPLACE FUNCTION reject_run_version_change() RETURNS trigger
+       LANGUAGE plpgsql AS $$
+       BEGIN
+         IF NEW.version IS DISTINCT FROM OLD.version THEN
+           RAISE EXCEPTION 'A run version cannot change after the run is created.'
+             USING ERRCODE = '23514', CONSTRAINT = 'runs_version_immutable';
+         END IF;
+         RETURN NEW;
+       END;
+       $$`,
+      `CREATE TRIGGER runs_version_immutable
+       BEFORE UPDATE OF version ON runs
+       FOR EACH ROW EXECUTE FUNCTION reject_run_version_change()`,
+    ],
+  },
 ];

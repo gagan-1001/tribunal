@@ -1,6 +1,15 @@
-import type { CaseInfo } from '../../../shared/api.js';
+import type { AgentStage, CaseInfo } from '../../../shared/api.js';
 import { TRB_JS_001_CHARGE_SHEET } from '../case/trb-js-001.js';
+import {
+  VERSION_DESCRIPTIONS,
+  modelForParticipant,
+} from '../model/participants.js';
 import { ADVOCATE_IDS, ADVOCATE_INFO, JUDGE_IDS, JUDGE_INFO } from '../profiles/index.js';
+import {
+  AGENT_KEYS,
+  TRIBUNAL_VERSIONS,
+  type AgentKey,
+} from '../storage/types.js';
 import {
   CHARGE_SHEET_LIST_LIMITS,
   CHARGE_SHEET_TEXT_LIMITS,
@@ -10,7 +19,21 @@ import {
 export const PUBLIC_NOTICE =
   'Do not enter personal or confidential information. Runs are public and text is sent to an external model provider.';
 
-export function buildCaseInfo(): CaseInfo {
+function isJudge(agentKey: AgentKey): boolean {
+  return (JUDGE_IDS as readonly string[]).includes(agentKey);
+}
+
+function participantName(agentKey: AgentKey): string {
+  return isJudge(agentKey)
+    ? JUDGE_INFO[agentKey as (typeof JUDGE_IDS)[number]].name
+    : ADVOCATE_INFO[agentKey as (typeof ADVOCATE_IDS)[number]].name;
+}
+
+function participantStage(agentKey: AgentKey): AgentStage {
+  return isJudge(agentKey) ? 'JUDGE' : 'ADVOCATE';
+}
+
+export function buildCaseInfo(versionOneModel: string): CaseInfo {
   const chargeSheet = TRB_JS_001_CHARGE_SHEET;
   return {
     chargeSheet: {
@@ -48,6 +71,16 @@ export function buildCaseInfo(): CaseInfo {
       id,
       name: JUDGE_INFO[id].name,
       philosophicalBasis: JUDGE_INFO[id].philosophicalBasis,
+    })),
+    versions: TRIBUNAL_VERSIONS.map((version) => ({
+      version,
+      description: VERSION_DESCRIPTIONS[version],
+      participants: AGENT_KEYS.map((id) => ({
+        id,
+        name: participantName(id),
+        stage: participantStage(id),
+        model: modelForParticipant(version, id, versionOneModel),
+      })),
     })),
   };
 }

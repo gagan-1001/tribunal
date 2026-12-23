@@ -16,6 +16,7 @@ import {
   advocateReply,
   allValidAgentReplies,
   makeWorkflow,
+  runRequest,
 } from './helpers/workflow.js';
 
 const databases: Database[] = [];
@@ -46,7 +47,7 @@ describe('workflow retry', () => {
       modelClient: new SimulatedModelClient([], { byAgent: replies }),
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 
@@ -77,7 +78,7 @@ describe('workflow retry', () => {
     const model = new SimulatedModelClient([], { byAgent: allValidAgentReplies() });
     const workflow = await makeWorkflow(database, { modelClient: model });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
     const callsBefore = model.requests.length;
@@ -110,7 +111,7 @@ describe('workflow retry', () => {
       modelClient: new SimulatedModelClient([], { byAgent: replies }),
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
     const firstFailed = (await listAttemptsForRun(database, started.run.id)).find(
@@ -140,7 +141,7 @@ describe('workflow retry', () => {
       },
     });
     const firstWorkflow = await makeWorkflow(database, { modelClient: failing });
-    const first = await firstWorkflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const first = await firstWorkflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!first.ok) throw new Error('Expected the first run to start');
     await firstWorkflow.waitForIdle();
     const failedAttempt = (await listAttemptsForRun(database, first.run.id))[0]!;
@@ -150,7 +151,7 @@ describe('workflow retry', () => {
       new SimulatedModelClient([], { byAgent: allValidAgentReplies() }),
     );
     const secondWorkflow = await makeWorkflow(database, { modelClient: gated });
-    const second = await secondWorkflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const second = await secondWorkflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!second.ok) throw new Error('Expected the second run to start');
     await gated.waitForInFlight('ADVOCATE', 4);
     const attemptsBefore = (await listAttemptsForRun(database, first.run.id)).length;

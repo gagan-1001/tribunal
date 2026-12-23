@@ -18,7 +18,8 @@ export type WorkflowLogger = (message: string) => void;
 export interface TribunalWorkflowOptions {
   readonly database: Database;
   readonly modelClient: ModelClient;
-  readonly modelId: string;
+  /** The version 1 model, used by all seven participants in version 1. */
+  readonly versionOneModelId: string;
   readonly dailyModelCallLimit: number;
   readonly profiles: LoadedProfiles;
   readonly log?: WorkflowLogger;
@@ -31,6 +32,11 @@ export type StartRunOutcome =
       readonly ok: true;
       readonly run: RunRecord;
       readonly attempts: readonly AgentAttemptRecord[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: 'INVALID_VERSION';
+      readonly errors: readonly ChargeSheetValidationIssue[];
     }
   | {
       readonly ok: false;

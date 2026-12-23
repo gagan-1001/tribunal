@@ -7,12 +7,14 @@ import type {
   ApiErrorResponse,
   CaseInfo,
   RetryAccepted,
+  RunSummaryView,
   RunView,
   StartRunAccepted,
 } from '../shared/api.js';
 import { createApp } from '../server/src/app.js';
 import { TRB_JS_001_CHARGE_SHEET } from '../server/src/case/trb-js-001.js';
-import { loadConfig } from '../server/src/config.js';
+import { APPROVED_OPENROUTER_MODEL, loadConfig } from '../server/src/config.js';
+import { VERSION_TWO_MODELS } from '../server/src/model/participants.js';
 import type { ModelClient } from '../server/src/model/types.js';
 import { loadProfiles } from '../server/src/profiles/index.js';
 import { listAttemptsForRun } from '../server/src/storage/repositories/attempts.js';
@@ -83,7 +85,7 @@ async function makeApp(options: AppOptions = {}): Promise<{
     modelClient:
       options.modelClient ??
       new SimulatedModelClient([], { byAgent: allValidAgentReplies() }),
-    modelId: TEST_MODEL_ID,
+    versionOneModelId: TEST_MODEL_ID,
     dailyModelCallLimit: dailyLimit,
     profiles,
     ...(options.log === undefined ? {} : { log: options.log }),
@@ -140,11 +142,11 @@ function collectKeys(value: unknown, keys = new Set<string>()): Set<string> {
   return keys;
 }
 
-async function startRun(app: FastifyInstance): Promise<string> {
+async function startRun(app: FastifyInstance, version: 1 | 2 = 1): Promise<string> {
   const response = await app.inject({
     method: 'POST',
     url: '/api/runs',
-    payload: TRB_JS_001_CHARGE_SHEET,
+    payload: { version, chargeSheet: TRB_JS_001_CHARGE_SHEET },
   });
   expect(response.statusCode).toBe(202);
   return (response.json() as StartRunAccepted).runId;
@@ -200,6 +202,20 @@ describe('GET /api/case', () => {
       'Mill',
       'Arendt',
     ]);
+
+    expect(body.versions.map((version) => version.version)).toEqual([1, 2]);
+    const versionOne = body.versions[0]!;
+    expect(versionOne.description.length).toBeGreaterThan(0);
+    expect(new Set(versionOne.participants.map((participant) => participant.model))).toEqual(
+      new Set([APPROVED_OPENROUTER_MODEL]),
+    );
+    const versionTwo = body.versions[1]!;
+    expect(versionTwo.description.length).toBeGreaterThan(0);
+    expect(
+      Object.fromEntries(
+        versionTwo.participants.map((participant) => [participant.id, participant.model]),
+      ),
+    ).toEqual({ ...VERSION_TWO_MODELS });
   });
 });
 
@@ -216,6 +232,28 @@ describe('GET /api/health', () => {
 });
 
 describe('POST /api/runs', () => {
+  it.each([
+    { name: 'missing', payload: { chargeSheet: TRB_JS_001_CHARGE_SHEET } },
+    { name: 'zero', payload: { version: 0, chargeSheet: TRB_JS_001_CHARGE_SHEET } },
+    { name: 'three', payload: { version: 3, chargeSheet: TRB_JS_001_CHARGE_SHEET } },
+    { name: 'text', payload: { version: '1', chargeSheet: TRB_JS_001_CHARGE_SHEET } },
+  ])('rejects a $name version with 400 naming version and saves nothing', async ({ payload }) => {
+    const { app } = await makeApp();
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/runs',
+      payload,
+    });
+
+    expect(response.statusCode).toBe(400);
+    const body = response.json() as ApiErrorResponse;
+    expect(body.error.code).toBe('INVALID_VERSION');
+    expect(body.error.issues?.map((issue) => issue.field)).toEqual(['version']);
+    expect(body.error.issues?.[0]?.message).toContain('version');
+    expect(await tableCounts()).toEqual({ chargeSheets: 0, runs: 0, attempts: 0 });
+  });
+
   it('accepts a valid charge sheet with 202 and exposes the stored run', async () => {
     const client = new SimulatedModelClient([], { byAgent: allValidAgentReplies() });
     const { app, workflow } = await makeApp({ modelClient: client });
@@ -223,6 +261,7 @@ describe('POST /api/runs', () => {
     await workflow.waitForIdle();
 
     const run = await readRun(app, runId);
+    expect(run.version).toBe(1);
     expect(run.stage).toBe('COMPLETED');
     expect(run.active).toBe(false);
     expect(run.completedAt).not.toBeNull();
@@ -230,6 +269,10 @@ describe('POST /api/runs', () => {
     expect(run.agents.map((agent) => agent.id)).toEqual([...AGENT_KEYS]);
     expect(run.agents.every((agent) => agent.status === 'COMPLETED')).toBe(true);
     expect(run.agents.every((agent) => agent.attempts.length === 1)).toBe(true);
+    expect(run.agents.every((agent) => agent.modelRequested === TEST_MODEL_ID)).toBe(true);
+    expect(
+      run.agents.every((agent) => agent.attempts[0]?.modelRequested === TEST_MODEL_ID),
+    ).toBe(true);
     expect(client.requests).toHaveLength(7);
 
     // Three separate judge verdicts, each in its own result object.
@@ -260,6 +303,22 @@ describe('POST /api/runs', () => {
     expect(again.json()).toEqual(run);
   });
 
+  it('starts version 2 and returns each participant model', async () => {
+    const client = new SimulatedModelClient([], { byAgent: allValidAgentReplies() });
+    const { app, workflow } = await makeApp({ modelClient: client });
+    const runId = await startRun(app, 2);
+    await workflow.waitForIdle();
+
+    const run = await readRun(app, runId);
+    expect(run.version).toBe(2);
+    expect(run.agents).toHaveLength(7);
+    for (const agent of run.agents) {
+      expect(agent.modelRequested).toBe(VERSION_TWO_MODELS[agent.id]);
+      expect(agent.attempts[0]?.modelRequested).toBe(VERSION_TWO_MODELS[agent.id]);
+    }
+    expect(new Set(client.requests.map((request) => request.modelId)).size).toBe(7);
+  });
+
   it('rejects an invalid charge sheet with every faulty field and saves nothing', async () => {
     const { app } = await makeApp();
     const invalid: Record<string, unknown> = {
@@ -272,7 +331,7 @@ describe('POST /api/runs', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/runs',
-      payload: invalid,
+      payload: { version: 1, chargeSheet: invalid },
     });
 
     expect(response.statusCode).toBe(400);
@@ -298,10 +357,11 @@ describe('POST /api/runs', () => {
     expect(inProgress.stage).toBe('ADVOCATE');
     expect(inProgress.agents.some((agent) => agent.status === 'RUNNING')).toBe(true);
 
+    // Version 2 shares the one-active-run rule with version 1.
     const second = await app.inject({
       method: 'POST',
       url: '/api/runs',
-      payload: TRB_JS_001_CHARGE_SHEET,
+      payload: { version: 2, chargeSheet: TRB_JS_001_CHARGE_SHEET },
     });
     expect(second.statusCode).toBe(409);
     const body = second.json() as ApiErrorResponse;
@@ -316,15 +376,17 @@ describe('POST /api/runs', () => {
     await workflow.waitForIdle();
   });
 
-  it('refuses a start with 429 when fewer than seven calls remain today', async () => {
-    const { app } = await makeApp({ dailyLimit: 7 });
-    await claimModelCall(database, 7);
+  it.each([1, 2] as const)(
+    'refuses a version %i start with 429 when fewer than seven calls remain today',
+    async (version) => {
+      const { app } = await makeApp({ dailyLimit: 7 });
+      await claimModelCall(database, 7);
 
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/runs',
-      payload: TRB_JS_001_CHARGE_SHEET,
-    });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/runs',
+        payload: { version, chargeSheet: TRB_JS_001_CHARGE_SHEET },
+      });
 
     expect(response.statusCode).toBe(429);
     const body = response.json() as ApiErrorResponse;
@@ -418,6 +480,44 @@ describe('GET /api/runs/:id', () => {
     ]);
     expect(greyWormAfter.attempts[0]!.result).toBeNull();
     expect(greyWormAfter.attempts[1]!.result).not.toBeNull();
+  });
+});
+
+describe('GET /api/runs', () => {
+  it('lists runs with version, title, stage, active state and times but no verdicts', async () => {
+    const first = await makeApp({
+      modelClient: new SimulatedModelClient([], { byAgent: allValidAgentReplies() }),
+    });
+    const firstRunId = await startRun(first.app);
+    await first.workflow.waitForIdle();
+
+    const second = await makeApp({
+      modelClient: new SimulatedModelClient([], { byAgent: allValidAgentReplies() }),
+    });
+    const secondRunId = await startRun(second.app, 2);
+    await second.workflow.waitForIdle();
+
+    const response = await second.app.inject({ method: 'GET', url: '/api/runs' });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    const body = response.json() as { runs: RunSummaryView[] };
+
+    expect(body.runs).toHaveLength(2);
+    expect(new Set(body.runs.map((run) => run.id))).toEqual(
+      new Set([firstRunId, secondRunId]),
+    );
+    expect(body.runs.map((run) => run.version).sort()).toEqual([1, 2]);
+    for (const summary of body.runs) {
+      expect(summary.stage).toBe('COMPLETED');
+      expect(summary.active).toBe(false);
+      expect(summary.title).toBe(TRB_JS_001_CHARGE_SHEET.title);
+      expect(summary.createdAt).toBeTypeOf('string');
+      expect(summary.startedAt).toBeTypeOf('string');
+      expect(summary.completedAt).toBeTypeOf('string');
+      expect(summary).not.toHaveProperty('verdict');
+      expect(summary).not.toHaveProperty('agents');
+      expect(summary).not.toHaveProperty('chargeSheet');
+    }
   });
 });
 
@@ -567,7 +667,10 @@ describe('HTTP errors, static files and secrets', () => {
       method: 'POST',
       url: '/api/runs',
       headers: { 'content-type': 'application/json' },
-      payload: JSON.stringify({ ...TRB_JS_001_CHARGE_SHEET, act: 'x'.repeat(1_100_000) }),
+      payload: JSON.stringify({
+        version: 1,
+        chargeSheet: { ...TRB_JS_001_CHARGE_SHEET, act: 'x'.repeat(1_100_000) },
+      }),
     });
     expect(oversized.statusCode).toBe(413);
     expect((oversized.json() as ApiErrorResponse).error.code).toBe('BODY_TOO_LARGE');

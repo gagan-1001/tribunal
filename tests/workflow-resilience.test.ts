@@ -10,6 +10,7 @@ import {
   FaultInjectingDatabase,
   allValidAgentReplies,
   makeWorkflow,
+  runRequest,
   waitForCondition,
 } from './helpers/workflow.js';
 
@@ -45,7 +46,7 @@ async function expectCanStartAnotherRun(database: Database): Promise<void> {
     modelClient: model,
     databaseRetryWaitsMs: [1],
   });
-  const result = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+  const result = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
   expect(result.ok).toBe(true);
   await workflow.waitForIdle();
 }
@@ -62,7 +63,7 @@ describe('workflow database resilience', () => {
       databaseRetryWaitsMs: [1, 1, 1],
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await waitForCondition(
       async () => (await countAttempts(database, started.run.id, 'ADVOCATE', 'COMPLETED')) === 3,
@@ -91,7 +92,7 @@ describe('workflow database resilience', () => {
       databaseRetryWaitsMs: [1, 1],
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await waitForCondition(
       async () => (await countAttempts(database, started.run.id, 'ADVOCATE', 'COMPLETED')) === 3,
@@ -126,7 +127,7 @@ describe('workflow database resilience', () => {
       databaseRetryWaitsMs: [1, 1],
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await waitForCondition(
       async () => (await countAttempts(database, started.run.id, 'JUDGE', 'COMPLETED')) === 2,
@@ -154,7 +155,7 @@ describe('workflow database resilience', () => {
       databaseRetryWaitsMs: [1, 1],
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await waitForCondition(
       async () => (await countAttempts(database, started.run.id, 'ADVOCATE', 'COMPLETED')) === 3,
@@ -184,7 +185,7 @@ describe('workflow database resilience', () => {
       databaseRetryWaitsMs: [1, 1],
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await waitForCondition(
       async () => (await countAttempts(database, started.run.id, 'JUDGE', 'COMPLETED')) === 2,
@@ -214,7 +215,7 @@ describe('workflow database resilience', () => {
       databaseRetryWaitsMs: [1, 1],
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 
@@ -237,7 +238,7 @@ describe('workflow database resilience', () => {
       databaseRetryWaitsMs: [1, 1],
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 

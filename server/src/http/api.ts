@@ -2,12 +2,21 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { getAttempt, listAttemptsForRun } from '../storage/repositories/attempts.js';
 import { getChargeSheet } from '../storage/repositories/charge-sheets.js';
 import { getTodayModelCallUsage } from '../storage/repositories/model-call-usage.js';
-import { getActiveRunId, getRun } from '../storage/repositories/runs.js';
+import {
+  getActiveRunId,
+  getRun,
+  listRecentRuns,
+} from '../storage/repositories/runs.js';
 import { ATTEMPT_NOT_FOUND_MESSAGE } from '../storage/types.js';
 import { buildCaseInfo } from './case-info.js';
 import { errorBody } from './errors.js';
 import type { ApiOptions } from './types.js';
-import { toAttemptAudit, toAttemptView, toRunView } from './views.js';
+import {
+  toAttemptAudit,
+  toAttemptView,
+  toRunSummaryView,
+  toRunView,
+} from './views.js';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,12 +41,18 @@ export async function registerApiRoutes(
 ): Promise<void> {
   app.get('/api/health', async () => ({ status: 'ok' }));
 
-  app.get('/api/case', async () => buildCaseInfo());
+  app.get('/api/case', async () => buildCaseInfo(options.versionOneModel));
 
   app.post('/api/runs', async (request, reply) => {
     const outcome = await options.workflow.startRun(request.body);
     if (!outcome.ok) {
       switch (outcome.code) {
+        case 'INVALID_VERSION':
+          return reply.code(400).send(
+            errorBody('INVALID_VERSION', 'The run request has an invalid version.', {
+              issues: outcome.errors,
+            }),
+          );
         case 'INVALID_CHARGE_SHEET':
           return reply.code(400).send(
             errorBody('INVALID_CHARGE_SHEET', 'The charge sheet has invalid fields.', {
@@ -83,9 +98,14 @@ export async function registerApiRoutes(
       run,
       chargeSheet,
       attempts,
-      anyRunActive: activeRunId !== null,
+      activeRunId,
       quotaExhausted: usage.calls >= options.dailyModelCallLimit,
     });
+  });
+
+  app.get('/api/runs', async () => {
+    const runs = await listRecentRuns(options.database, 20);
+    return { runs: runs.map(toRunSummaryView) };
   });
 
   app.post<{ Params: { id: string } }>(

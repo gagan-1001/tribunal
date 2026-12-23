@@ -15,6 +15,17 @@ export const AGENT_KEYS = [...ADVOCATE_KEYS, ...JUDGE_KEYS] as const;
 
 export type AgentKey = (typeof AGENT_KEYS)[number];
 
+export const TRIBUNAL_VERSIONS = [1, 2] as const;
+
+export type TribunalVersion = (typeof TRIBUNAL_VERSIONS)[number];
+
+export function isTribunalVersion(value: unknown): value is TribunalVersion {
+  return value === 1 || value === 2;
+}
+
+/** Existing rows and the previously deployed code keep working as version 1. */
+export const DEFAULT_TRIBUNAL_VERSION: TribunalVersion = 1;
+
 export type AttemptStage = 'ADVOCATE' | 'JUDGE';
 
 export type AttemptStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
@@ -70,6 +81,19 @@ export interface StoredChargeSheet extends ChargeSheetInput {
 export interface RunRecord {
   readonly id: string;
   readonly chargeSheetId: string;
+  readonly version: TribunalVersion;
+  readonly isActive: boolean;
+  readonly createdAt: Date;
+  readonly startedAt: Date | null;
+  readonly completedAt: Date | null;
+}
+
+/** One entry of the newest-first run list. It never contains a verdict. */
+export interface RunSummaryRecord {
+  readonly id: string;
+  readonly version: TribunalVersion;
+  readonly title: string;
+  readonly stage: 'ADVOCATE' | 'JUDGE' | 'COMPLETED';
   readonly isActive: boolean;
   readonly createdAt: Date;
   readonly startedAt: Date | null;
@@ -105,6 +129,8 @@ export interface ModelCallUsageRecord {
 
 export interface StartRunInput {
   readonly chargeSheetId: string;
+  /** Defaults to version 1 for existing callers and the deployed code. */
+  readonly version?: TribunalVersion;
   readonly advocateSnapshots: Readonly<Record<AdvocateKey, InputSnapshot>>;
 }
 
