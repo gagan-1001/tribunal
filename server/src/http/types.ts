@@ -14,4 +14,6 @@ export interface ApiOptions {
   readonly workflow: HttpWorkflow;
   readonly database: Database;
   readonly dailyModelCallLimit: number;
+  /** The version 1 model, shown with the case information. */
+  readonly versionOneModel: string;
 }

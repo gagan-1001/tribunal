@@ -11,3 +11,5 @@ One rule per line, added only from failures recorded in `docs/AUDIT_LOG.md`.
 - Test repeated and out-of-order actions, not only the expected sequence.
 - Set an explicit 60-second or longer timeout on tests that start PGlite in a child process; the global timeout does not override a shorter per-test limit, and full-suite load can exceed 30 seconds.
 - Repeat idempotent database steps after temporary connection errors, but never repeat a claim or a model call, and re-read the saved row when a reply may have been lost.
+- Give each run its own simulated model client: an agent-keyed script is consumed by the first run, so a second run fails with unexpected errors.
+- When the provider schema loses keywords, rewrite only the schema assertions; keep every validator assertion that checks the enforced rule.

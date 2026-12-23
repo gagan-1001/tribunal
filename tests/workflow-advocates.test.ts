@@ -13,6 +13,7 @@ import {
   advocateReply,
   allValidAgentReplies,
   makeWorkflow,
+  runRequest,
   validAdvocateText,
 } from './helpers/workflow.js';
 
@@ -42,7 +43,7 @@ describe('workflow advocate stage', () => {
     const model = new StagedGatedModelClient(inner);
     const workflow = await makeWorkflow(database, { modelClient: model });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     expect(started.ok).toBe(true);
     if (!started.ok) return;
     expect(started.attempts).toHaveLength(4);
@@ -99,7 +100,7 @@ describe('workflow advocate stage', () => {
       modelClient: new SimulatedModelClient([], { byAgent: replies }),
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 
@@ -136,7 +137,7 @@ describe('workflow advocate stage', () => {
       }),
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 
@@ -174,7 +175,7 @@ describe('workflow advocate stage', () => {
       log: (message) => logs.push(message),
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 
@@ -200,7 +201,9 @@ describe('workflow advocate stage', () => {
       modelClient: new SimulatedModelClient([], { byAgent: allValidAgentReplies() }),
     });
 
-    const result = await workflow.startRun({ ...TRB_JS_001_CHARGE_SHEET, question: '' });
+    const result = await workflow.startRun(
+      runRequest({ ...TRB_JS_001_CHARGE_SHEET, question: '' }),
+    );
     if (result.ok || result.code !== 'INVALID_CHARGE_SHEET') {
       throw new Error('Expected an invalid charge sheet refusal');
     }
@@ -220,11 +223,11 @@ describe('workflow advocate stage', () => {
     );
     const workflow = await makeWorkflow(database, { modelClient: model });
 
-    const first = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const first = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     expect(first.ok).toBe(true);
     await model.waitForInFlight('ADVOCATE', 4);
 
-    const second = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const second = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     expect(second).toEqual({
       ok: false,
       code: 'ACTIVE_RUN',
@@ -246,7 +249,7 @@ describe('workflow advocate stage', () => {
       modelClient: new SimulatedModelClient([], { byAgent: allValidAgentReplies() }),
     });
 
-    const result = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const result = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     expect(result.ok).toBe(true);
     await workflow.waitForIdle();
 
@@ -265,7 +268,7 @@ describe('workflow advocate stage', () => {
       modelClient: new SimulatedModelClient([], { byAgent: allValidAgentReplies() }),
     });
 
-    const result = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const result = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     expect(result).toEqual({
       ok: false,
       code: 'DAILY_LIMIT',
@@ -285,7 +288,7 @@ describe('workflow advocate stage', () => {
     );
     const workflow = await makeWorkflow(database, { modelClient: model, dailyLimit: 7 });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await model.waitForInFlight('ADVOCATE', 4);
     // Consume the one call the judges will not be able to claim.
@@ -320,7 +323,7 @@ describe('workflow advocate stage', () => {
     const model = new SimulatedModelClient([], { byAgent: replies });
     const workflow = await makeWorkflow(database, { modelClient: model });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 
@@ -368,7 +371,7 @@ describe('workflow advocate stage', () => {
       }),
     });
 
-    const started = await workflow.startRun(TRB_JS_001_CHARGE_SHEET);
+    const started = await workflow.startRun(runRequest(TRB_JS_001_CHARGE_SHEET));
     if (!started.ok) throw new Error('Expected the run to start');
     await workflow.waitForIdle();
 

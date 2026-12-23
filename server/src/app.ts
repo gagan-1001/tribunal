@@ -55,6 +55,7 @@ export async function createApp(options: CreateAppOptions): Promise<FastifyInsta
     workflow,
     database,
     dailyModelCallLimit: config.dailyModelCallLimit,
+    versionOneModel: config.openRouterModel,
   });
 
   let servesWeb = false;

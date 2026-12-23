@@ -270,6 +270,69 @@ describe('OpenRouterClient', () => {
     }
   });
 
+  it('keeps the provider name and raw error text from error.metadata', async () => {
+    const { fetchImpl } = capture(() =>
+      jsonResponse(
+        {
+          error: {
+            code: 400,
+            message: 'Provider returned error',
+            metadata: {
+              provider_name: 'Alibaba',
+              raw: '{"error":{"message":"some keyword is not supported"}}',
+            },
+          },
+        },
+        400,
+      ),
+    );
+    const client = new OpenRouterClient({ apiKey: FAKE_API_KEY, timeoutMs: TIMEOUT_MS, fetchImpl });
+
+    const failure = expectFailure(await client.call(SNAPSHOT));
+
+    expect(failure.code).toBe('PROVIDER_ERROR');
+    expect(failure.details.providerErrorName).toBe('Alibaba');
+    expect(failure.details.providerErrorText).toBe(
+      '{"error":{"message":"some keyword is not supported"}}',
+    );
+  });
+
+  it('keeps a shortened, redacted provider name and raw error text', async () => {
+    const longName = `Alibaba ${FAKE_API_KEY} ${'n'.repeat(400)}`;
+    const longText = `Unimplemented keys: ["uniqueItems"] ${FAKE_API_KEY} ${'x'.repeat(400)}`;
+    const { fetchImpl } = capture(() =>
+      jsonResponse(
+        {
+          error: {
+            message: 'Provider returned error',
+            metadata: { provider_name: longName, raw: longText },
+            type: 'invalid_request_error',
+            code: 400,
+          },
+        },
+        400,
+      ),
+    );
+    const client = new OpenRouterClient({ apiKey: FAKE_API_KEY, timeoutMs: TIMEOUT_MS, fetchImpl });
+
+    const failure = expectFailure(await client.call(SNAPSHOT));
+
+    expect(failure.code).toBe('PROVIDER_ERROR');
+    const name = failure.details.providerErrorName;
+    expect(typeof name).toBe('string');
+    expect(name as string).toContain('Alibaba');
+    expect(name as string).toContain('[redacted]');
+    expect(name as string).not.toContain(FAKE_API_KEY);
+    expect((name as string).length).toBeLessThanOrEqual(301);
+
+    const text = failure.details.providerErrorText;
+    expect(typeof text).toBe('string');
+    expect(text as string).toContain('Unimplemented keys: ["uniqueItems"]');
+    expect(text as string).toContain('[redacted]');
+    expect(text as string).not.toContain(FAKE_API_KEY);
+    expect((text as string).length).toBeLessThanOrEqual(301);
+  });
+
   it('treats an error object in a 200 body as PROVIDER_ERROR', async () => {
     const { fetchImpl } = capture(() =>
       jsonResponse({ error: { message: 'upstream exploded', type: 'provider_error' } }),
@@ -380,7 +443,20 @@ describe('OpenRouterClient', () => {
 
   it('treats an error inside the choice as PROVIDER_ERROR', async () => {
     const { fetchImpl } = capture(() =>
-      jsonResponse({ choices: [{ error: { message: 'choice failed', code: 500 } }] }),
+      jsonResponse({
+        choices: [
+          {
+            error: {
+              message: 'choice failed',
+              code: 500,
+              metadata: {
+                provider_name: 'Alibaba',
+                raw: { error: { message: 'some keyword is not supported' } },
+              },
+            },
+          },
+        ],
+      }),
     );
     const client = new OpenRouterClient({ apiKey: FAKE_API_KEY, timeoutMs: TIMEOUT_MS, fetchImpl });
 
@@ -388,6 +464,10 @@ describe('OpenRouterClient', () => {
 
     expect(failure.code).toBe('PROVIDER_ERROR');
     expect(failure.details.providerErrorMessage).toBe('choice failed');
+    expect(failure.details.providerErrorName).toBe('Alibaba');
+    expect(failure.details.providerErrorText).toBe(
+      '{"error":{"message":"some keyword is not supported"}}',
+    );
   });
 
   it('treats malformed JSON with HTTP 200 as INVALID_RESPONSE', async () => {

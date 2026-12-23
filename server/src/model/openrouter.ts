@@ -56,6 +56,8 @@ function isAbortError(error: unknown): boolean {
 }
 
 interface ProviderErrorInfo {
+  readonly providerName?: string;
+  readonly raw?: unknown;
   readonly type?: string;
   readonly code?: string | number;
   readonly message?: string;
@@ -65,7 +67,21 @@ function providerErrorInfo(value: unknown): ProviderErrorInfo {
   if (!isRecord(value)) {
     return {};
   }
-  const info: { type?: string; code?: string | number; message?: string } = {};
+  const info: {
+    providerName?: string;
+    raw?: unknown;
+    type?: string;
+    code?: string | number;
+    message?: string;
+  } = {};
+  if (isRecord(value.metadata)) {
+    if (typeof value.metadata.provider_name === 'string') {
+      info.providerName = value.metadata.provider_name;
+    }
+    if (value.metadata.raw !== undefined) {
+      info.raw = value.metadata.raw;
+    }
+  }
   if (typeof value.type === 'string') {
     info.type = value.type;
   }
@@ -150,6 +166,14 @@ export class OpenRouterClient implements ModelClient {
       details.httpStatus = httpStatus;
     }
     const info = providerErrorInfo(error);
+    if (info.providerName !== undefined) {
+      details.providerErrorName = safeProviderText(info.providerName, this.apiKey);
+    }
+    if (info.raw !== undefined) {
+      const rawText =
+        typeof info.raw === 'string' ? info.raw : (JSON.stringify(info.raw) ?? String(info.raw));
+      details.providerErrorText = safeProviderText(rawText, this.apiKey);
+    }
     if (info.type !== undefined) {
       details.providerErrorType = redactApiKey(info.type, this.apiKey);
     }

@@ -55,7 +55,7 @@ const modelClient = new OpenRouterClient({
 const workflow = createTribunalWorkflow({
   database,
   modelClient,
-  modelId: config.openRouterModel,
+  versionOneModelId: config.openRouterModel,
   dailyModelCallLimit: config.dailyModelCallLimit,
   profiles,
 });

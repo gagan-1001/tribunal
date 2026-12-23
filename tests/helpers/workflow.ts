@@ -11,7 +11,15 @@ import {
   type TribunalWorkflow,
 } from '../../server/src/workflow/index.js';
 
-export const TEST_MODEL_ID = 'z-ai/glm-5.3:free';
+export const TEST_MODEL_ID = 'z-ai/glm-5.3';
+
+/** The POST /api/runs body for a charge sheet and version. */
+export function runRequest(
+  chargeSheet: unknown,
+  version: 1 | 2 = 1,
+): { version: 1 | 2; chargeSheet: unknown } {
+  return { version, chargeSheet };
+}
 
 export type Stage = 'ADVOCATE' | 'JUDGE';
 
@@ -113,7 +121,7 @@ export async function makeWorkflow(
   return createTribunalWorkflow({
     database,
     modelClient: options.modelClient ?? new SimulatedModelClient(),
-    modelId: TEST_MODEL_ID,
+    versionOneModelId: TEST_MODEL_ID,
     dailyModelCallLimit: options.dailyLimit ?? 42,
     profiles,
     ...(options.log === undefined ? {} : { log: options.log }),

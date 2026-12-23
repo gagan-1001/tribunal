@@ -10,7 +10,7 @@ This plan records the stack and implementation choices approved after the first 
 ## Approved changes to the first plan
 
 - Each advocate point and each judge reason has `factRefs`: a non-empty list of valid indices into the charge-sheet agreed facts. Objection and answer are separate fields.
-- The approved model is `z-ai/glm-5.3:free`. If it is unavailable, stop and ask the student before choosing another.
+- The approved models are the two-version table below. Version 1 uses `OPENROUTER_MODEL`, default `z-ai/glm-5.3`, for all seven participants. Version 2 uses seven different models. If an approved model is unavailable, stop and ask the student before choosing another.
 - Render Free with Neon Free is approved, including cold starts and interrupted attempts. If either asks for payment, stop and tell the student.
 - Advocates run in parallel with each other, and judges run in parallel with each other. Time limit is **180 seconds per model call**, configurable.
 - Charge sheets are immutable. Editing creates a new charge sheet and run. A retry copies the failed attempt's exact input snapshot, including the model ID.
@@ -21,6 +21,28 @@ This plan records the stack and implementation choices approved after the first 
 - Every charge-sheet field has a maximum length.
 - Only steps 0–2 are targeted before the 22 December 2026, 12:00 checkpoint.
 
+## Two-version update (23 December 2026)
+
+The updated asset pack adds one paragraph: build the Tribunal in two versions. Everything except the model is shared.
+
+| Participant | Version 1 | Version 2 |
+|---|---|---|
+| Jon Snow | `OPENROUTER_MODEL` | `z-ai/glm-5.3` |
+| Tyrion Lannister | `OPENROUTER_MODEL` | `google/gemini-3.1-flash-lite` |
+| Daenerys Targaryen | `OPENROUTER_MODEL` | `mistralai/mistral-large-2512` |
+| Grey Worm | `OPENROUTER_MODEL` | `openai/gpt-oss-120b` |
+| Judge A | `OPENROUTER_MODEL` | `deepseek/deepseek-v4-pro` |
+| Judge B | `OPENROUTER_MODEL` | `qwen/qwen3.7-plus` |
+| Judge C | `OPENROUTER_MODEL` | `minimax/minimax-m3` |
+
+- `OPENROUTER_MODEL` defaults to `z-ai/glm-5.3`.
+- The version is stored on the run (migration `0002`), defaults to 1, and cannot change.
+- `POST /api/runs` takes `{ version, chargeSheet }`; `GET /api/case`, `GET /api/runs` and `GET /api/runs/:id` expose the version and models.
+- `npm run model:probe -- <agent> [--version 1|2]` uses the participant's configured model.
+- The provider schema uses only `type`, `properties`, `required`, `additionalProperties`, `items` and `enum`; the server validators still enforce every rule.
+- A retry copies the stored snapshot and model; a failed model is never replaced.
+- Both versions share one active-run rule and one daily call limit.
+
 ## 1. Recommended stack, database and host
 
 | Choice | Decision | Reason | How it meets section 15 of the specification |
@@ -29,7 +51,7 @@ This plan records the stack and implementation choices approved after the first 
 | Backend | Node.js + Fastify + TypeScript, one long-running service | One language and one process for API, workflow worker and startup recovery | Server enforces validation, workflow gates, isolation, quota and retries; model calls are not tied to a browser request |
 | Database | Neon Free Postgres, typed SQL repositories and migrations | Persistent managed Postgres independent of Render's ephemeral filesystem | Survives restarts and redeploys; Free plan is permanent, with 1 GB storage and scale-to-zero |
 | Host | Render Free Web Service, serving the React build and API | One free public HTTPS URL and a long-running Node process with a startup hook | Runs the workflow outside the browser request; startup recovery marks leftover `RUNNING` attempts as `FAILED: interrupted`. Render sleeps after 15 minutes idle and takes about a minute to wake; client polling keeps it awake during an active run |
-| Model | OpenRouter `z-ai/glm-5.3:free`, server-side only, configured by `OPENROUTER_MODEL` | Free today and supports structured JSON output | 7 calls per full run. Parallel advocates and judges keep a run within 20 requests/minute. Retries also count against the daily limit |
+| Model | OpenRouter, server-side only. Version 1 uses `OPENROUTER_MODEL` (default `z-ai/glm-5.3`) for all seven; version 2 uses the seven-model table below | The updated assignment requires both a single-model and a seven-model version, and the free `z-ai/glm-5.3:free` was too busy in a live test and is listed to expire on 2027-01-07 | 7 calls per full run in either version. Parallel advocates and judges keep a run within 20 requests/minute. Retries also count against the daily limit |
 | Agent calls | Parallel within each stage: 4 advocates, gate, then 3 judges | Two waits instead of seven sequential waits | Independence comes from separate frozen inputs, not sequential execution |
 | Per-call time limit | 180 seconds, configurable, then `FAILED` with a timeout reason | Gives a free model time to answer without hanging a run | Failure is visible and retryable; no hidden automatic retry |
 | Daily call limit | Configurable `DAILY_MODEL_CALL_LIMIT`, default **42** calls per UTC day | Leaves headroom below OpenRouter's 50 free calls/day; 42 calls is six full runs | Counts every provider call, including failed calls and retries; stored in the database so restarts do not reset it |
@@ -198,7 +220,7 @@ Live OpenRouter calls are reserved for the deployed smoke run and at most one re
 ## 6. Approved answers and stopping conditions
 
 1. Output schema includes `factRefs` and separate objection/answer fields. Every advocate point and judge reason needs at least one valid fact reference. Semantic relevance, “one sentence” position and principle-from-profile remain prompt and review requirements.
-2. Model is `z-ai/glm-5.3:free`. If unavailable, stop and ask before choosing another.
+2. Models are the two-version table: version 1 uses `OPENROUTER_MODEL` (default `z-ai/glm-5.3`) for all seven; version 2 uses seven different models. If one is unavailable, stop and ask before choosing another.
 3. Host is Render Free with Neon Free. If either asks for payment, stop and tell the student.
 4. Parallel calls within each stage are approved; per-call timeout is 180 seconds, configurable.
 5. Charge sheets are immutable; edits create a new charge sheet and run; retries reuse the exact input snapshot, including model ID.

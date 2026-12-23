@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import { TRB_JS_001_CHARGE_SHEET } from '../case/trb-js-001.js';
 import { loadModelConfig, type ModelConfig } from '../config.js';
+import { modelForParticipant } from './participants.js';
 import {
   ADVOCATE_IDS,
   ADVOCATE_INFO,
@@ -39,11 +40,21 @@ function parseAgent(argument: string | undefined): ProbeAgent | undefined {
   return undefined;
 }
 
+function parseVersion(args: readonly string[]): 1 | 2 | undefined {
+  const index = args.indexOf('--version');
+  if (index === -1) {
+    return 1;
+  }
+  const raw = args[index + 1];
+  return raw === '1' ? 1 : raw === '2' ? 2 : undefined;
+}
+
 function usage(): string {
   return [
-    'Usage: npm run model:probe -- <agent>',
+    'Usage: npm run model:probe -- <agent> [--version 1|2]',
     `Advocates: ${ADVOCATE_IDS.join(', ')}`,
     `Judges: ${JUDGE_IDS.join(', ')}`,
+    'Version defaults to 1.',
   ].join('\n');
 }
 
@@ -109,7 +120,8 @@ function printMetadata(modelRequested: string, metadata: {
 
 async function run(): Promise<number> {
   const agent = parseAgent(process.argv[2]);
-  if (agent === undefined) {
+  const version = parseVersion(process.argv.slice(2));
+  if (agent === undefined || version === undefined) {
     console.error(usage());
     return 1;
   }
@@ -147,12 +159,13 @@ async function run(): Promise<number> {
     chargeSheet,
     chargeSheetId: TRB_JS_001_CHARGE_SHEET.caseId,
     profile,
-    modelId: config.openRouterModel,
+    modelId: modelForParticipant(version, agent.id, config.openRouterModel),
     ...(agent.kind === 'judge' ? { advocateOutputs: sampleAdvocateOutputs() } : {}),
   });
 
   console.log('Tribunal model probe - TEST ONLY, not a Tribunal result.');
   console.log(`Agent: ${agent.id} (${agent.kind}) - ${agentName}`);
+  console.log(`Version: ${version}`);
   if (agent.kind === 'judge') {
     console.log('The four advocate arguments in this request are clearly labelled sample test data.');
   }

@@ -3,7 +3,7 @@
 **Project:** Tribunal  
 **Course:** Agentic Software Engineering (ASE26)  
 **Case ID:** TRB-JS-001  
-**Version:** 1.3
+**Version:** 1.4
 
 ---
 
@@ -100,6 +100,26 @@ The following are not required unless later agreed:
 - Modern criminal law analysis.
 
 The initial product should focus on implementing the specified Tribunal correctly rather than adding unrelated features.
+
+### 3.3 Two versions
+
+The updated asset pack requires two versions of the Tribunal:
+
+> Two versions: Build the Tribunal in 2 versions. In version 1, the same LLM plays all 7 participants: the 4 advocates and the 3 judges. In version 2, each of the 7 participants is played by a different LLM, so you use 7 LLMs. Everything else is the same in both versions: the charge sheet, the profiles, the sequence and the output formats.
+
+Version 1 uses `OPENROUTER_MODEL` for all seven participants. Its default is `z-ai/glm-5.3`. Version 2 uses the seven models below, one per participant.
+
+| Participant | Version 1 model | Version 2 model |
+|---|---|---|
+| Jon Snow (advocate, Defense) | `OPENROUTER_MODEL` | `z-ai/glm-5.3` |
+| Tyrion Lannister (advocate, Defense) | `OPENROUTER_MODEL` | `google/gemini-3.1-flash-lite` |
+| Daenerys Targaryen (advocate, Prosecution) | `OPENROUTER_MODEL` | `mistralai/mistral-large-2512` |
+| Grey Worm (advocate, Prosecution) | `OPENROUTER_MODEL` | `openai/gpt-oss-120b` |
+| Judge A (Duty and Right) | `OPENROUTER_MODEL` | `deepseek/deepseek-v4-pro` |
+| Judge B (Harm and Liberty) | `OPENROUTER_MODEL` | `qwen/qwen3.7-plus` |
+| Judge C (Power and Responsibility) | `OPENROUTER_MODEL` | `minimax/minimax-m3` |
+
+Startup stops with a clear message if version 2 does not have seven different models. A failed model is never replaced by another one: a retry uses the same stored snapshot and model. The version is stored with the run and cannot change after the run is created.
 
 ---
 
@@ -460,6 +480,8 @@ Before every model call, including a retry, the application checks the stored co
 
 The limit must not be exceeded, even when advocates or judges run in parallel or the server restarts mid-run.
 
+Both versions share the same one-active-run rule and the same daily model-call counter. Starting or retrying a version 1 or version 2 run is checked against both together.
+
 ---
 
 ## 8. Evidence and reasoning rules
@@ -793,6 +815,9 @@ The project is considered complete only when the following criteria can be check
 | AC-20 | A run is active only while it has a `PENDING` or `RUNNING` attempt or while the workflow is about to start its judge stage; at most one run is active at a time; a second start is refused clearly and starts no agent; a run stopped with a failed attempt is incomplete, not active, does not block new runs, keeps its failures visible and can be retried later; a retry is refused clearly while another run is active | Start a run and attempt another start while it is active, including just before its judge stage; inspect runs, attempts and model calls. Let a run stop with a failed attempt, confirm a new run can start and the failure remains visible, and confirm a retry is refused while another run is active |
 | AC-21 | The configurable daily model-call limit counts every provider call including retries, persists across restarts, and blocks provider calls when reached | With simulated answers and a small limit, consume calls using success, failure and retry cases; inspect the stored counter, clear refusal messages and that no provider call occurs after the limit |
 | AC-22 | The charge sheet form displays the public and confidentiality notice | Inspect the charge sheet form |
+| AC-23 | Version 1 uses exactly one model for all seven participants | Inspect the seven stored input snapshots of a version 1 run |
+| AC-24 | Version 2 uses seven different models, one for each participant | Inspect the seven stored input snapshots of a version 2 run |
+| AC-25 | Both versions use the same charge sheet, profiles, sequence, prompts and output formats, and differ only in the model | Compare the stored snapshots of a version 1 and a version 2 run for the same charge sheet |
 
 ### Final completion condition
 
@@ -819,7 +844,7 @@ These must be investigated and documented before they are finalized.
 | Frontend framework | OpenCode may recommend an appropriate framework |
 | Backend implementation | Must enforce the workflow and agent isolation |
 | Database technology | Choose an appropriate solution for storing runs and results |
-| Exact LLM model | Select and document a suitable model available through OpenRouter |
+| Exact LLM model | The two-version model table in 3.3: version 1 uses `OPENROUTER_MODEL` for all seven participants; version 2 uses seven different models |
 | Parallel or sequential advocate calls | Either is acceptable if independence is preserved |
 | Parallel or sequential judge calls | Either is acceptable if independence is preserved |
 | Output validation method | Must enforce the required output structure |
@@ -870,6 +895,7 @@ If an implementation decision appears to conflict with the supplied materials, t
 | 1.2 | Added one-active-run and daily model-call limit rules (7.7, AC-20, AC-21) | Protect the free OpenRouter quota, including retries and restarts |
 | 1.2 | Added public/confidentiality notice on the charge-sheet form (9.1, AC-22) | Make public visibility and external model submission clear to users |
 | 1.3 | Redefined an active run (7.7, AC-20, 15): active only while it has a `PENDING` or `RUNNING` attempt or is about to start its judge stage; a run stopped with a failed attempt is incomplete but not active, does not block new runs, keeps failures visible and can be retried later; a retry is refused while another run is active | A permanent failed attempt must not block all new runs and lock the app |
+| 1.4 | Added the two versions (3.3) with the model table, AC-23 to AC-25, and shared limits for both versions (7.7) | The updated asset pack requires version 1 (one model for all seven participants) and version 2 (seven different models) |
 
 ---
 

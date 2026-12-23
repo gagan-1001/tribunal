@@ -36,47 +36,46 @@ export type OutputValidationResult<T> =
   | { readonly ok: true; readonly output: T }
   | { readonly ok: false; readonly errors: readonly OutputValidationIssue[] };
 
-const NON_EMPTY_TEXT_SCHEMA = { type: 'string', minLength: 1 } as const;
+/**
+ * The schema sent to the provider uses only keywords every tested provider
+ * accepts: type, properties, required, additionalProperties, items and enum.
+ * It is a structural hint, not the rule book: the validators below enforce
+ * every rule, including non-empty text, exact counts, unique and in-range fact
+ * references and the 120-word closing.
+ */
+const TEXT_SCHEMA = { type: 'string' } as const;
 
 const SUPPORTED_STATEMENT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['text', 'factRefs'],
   properties: {
-    text: NON_EMPTY_TEXT_SCHEMA,
+    text: TEXT_SCHEMA,
     factRefs: {
       type: 'array',
-      minItems: 1,
-      uniqueItems: true,
-      items: { type: 'integer', minimum: 1 },
+      items: { type: 'integer' },
     },
   },
 } as const;
 
 export const ADVOCATE_OUTPUT_SCHEMA = {
-  $schema: 'https://json-schema.org/draft/2020-12/schema',
-  title: 'AdvocateOutput',
   type: 'object',
   additionalProperties: false,
   required: ['position', 'points', 'objection', 'answer', 'doubt', 'closing'],
   properties: {
-    position: NON_EMPTY_TEXT_SCHEMA,
+    position: TEXT_SCHEMA,
     points: {
       type: 'array',
-      minItems: 3,
-      maxItems: 3,
       items: SUPPORTED_STATEMENT_SCHEMA,
     },
-    objection: NON_EMPTY_TEXT_SCHEMA,
-    answer: NON_EMPTY_TEXT_SCHEMA,
-    doubt: NON_EMPTY_TEXT_SCHEMA,
-    closing: NON_EMPTY_TEXT_SCHEMA,
+    objection: TEXT_SCHEMA,
+    answer: TEXT_SCHEMA,
+    doubt: TEXT_SCHEMA,
+    closing: TEXT_SCHEMA,
   },
 } as const;
 
 export const JUDGE_OUTPUT_SCHEMA = {
-  $schema: 'https://json-schema.org/draft/2020-12/schema',
-  title: 'JudgeOutput',
   type: 'object',
   additionalProperties: false,
   required: ['verdict', 'mainPrinciple', 'reasons', 'objection', 'answer', 'doubt'],
@@ -85,15 +84,14 @@ export const JUDGE_OUTPUT_SCHEMA = {
       type: 'string',
       enum: [...ALLOWED_VERDICTS],
     },
-    mainPrinciple: NON_EMPTY_TEXT_SCHEMA,
+    mainPrinciple: TEXT_SCHEMA,
     reasons: {
       type: 'array',
-      minItems: 2,
       items: SUPPORTED_STATEMENT_SCHEMA,
     },
-    objection: NON_EMPTY_TEXT_SCHEMA,
-    answer: NON_EMPTY_TEXT_SCHEMA,
-    doubt: NON_EMPTY_TEXT_SCHEMA,
+    objection: TEXT_SCHEMA,
+    answer: TEXT_SCHEMA,
+    doubt: TEXT_SCHEMA,
   },
 } as const;
 

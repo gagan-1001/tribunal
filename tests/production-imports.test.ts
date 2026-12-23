@@ -37,7 +37,7 @@ describe('production build inputs', () => {
       expect(pattern).not.toMatch(/scripts|tests|dev/);
     }
     expect(await readFile(path.resolve('scripts/dev-simulated.ts'), 'utf8')).toContain(
-      'SimulatedModelClient',
+      'DevModelClient',
     );
   });
 

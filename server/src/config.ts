@@ -1,4 +1,10 @@
-export const APPROVED_OPENROUTER_MODEL = 'z-ai/glm-5.3:free';
+import { versionTwoModelProblems } from './model/participants.js';
+
+/**
+ * The version 1 model. Version 2 uses the fixed participant table in
+ * `server/src/model/participants.ts` instead.
+ */
+export const APPROVED_OPENROUTER_MODEL = 'z-ai/glm-5.3';
 export const DEFAULT_PORT = 3000;
 export const DEFAULT_DAILY_MODEL_CALL_LIMIT = 42;
 export const DEFAULT_MODEL_CALL_TIMEOUT_MS = 180_000;
@@ -120,6 +126,7 @@ function readOpenRouterModel(env: NodeJS.ProcessEnv, problems: string[]): string
 }
 
 function readModelConfig(env: NodeJS.ProcessEnv, problems: string[]): ModelConfig {
+  problems.push(...versionTwoModelProblems());
   return {
     openRouterApiKey: readOpenRouterApiKey(env, problems),
     openRouterModel: readOpenRouterModel(env, problems),

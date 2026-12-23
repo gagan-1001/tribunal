@@ -10,49 +10,31 @@ import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { createApp } from '../server/src/app.js';
 import { loadConfig } from '../server/src/config.js';
-import { modelFailure, type ModelCallResult, type ModelClient } from '../server/src/model/types.js';
+import type { ModelCallResult, ModelClient } from '../server/src/model/types.js';
 import { loadProfiles } from '../server/src/profiles/index.js';
 import { claimModelCall } from '../server/src/storage/repositories/model-call-usage.js';
 import type { InputSnapshot } from '../server/src/storage/types.js';
 import { createTribunalWorkflow } from '../server/src/workflow/index.js';
 import { createTestDatabase } from '../tests/helpers/database.js';
 import {
-  advocateReply,
-  allValidAgentReplies,
-  judgeReply,
-} from '../tests/helpers/workflow.js';
-import { SimulatedModelClient, type SimulatedReply } from '../tests/support/simulated.js';
+  DEV_SCENARIOS,
+  DEV_SCENARIO_DESCRIPTIONS,
+  DevModelClient,
+  type DevScenario,
+} from './dev-simulated-replies.js';
 
-const SCENARIOS = [
-  'all-succeed',
-  'advocate-retry',
-  'judge-retry',
-  'all-advocates-fail',
-  'daily-limit',
-] as const;
-
-type Scenario = (typeof SCENARIOS)[number];
-
-const SCENARIO_DESCRIPTIONS: Readonly<Record<Scenario, string>> = {
-  'all-succeed': 'all seven agents succeed; the three judges give differing verdicts',
-  'advocate-retry': 'Jon Snow fails once, then succeeds when retried',
-  'judge-retry': 'Judge B fails once, then succeeds when retried',
-  'all-advocates-fail': 'all four advocates fail; no judge starts',
-  'daily-limit': 'the daily call limit is already reached, so a run is refused',
-};
-
-function parseScenario(): Scenario {
+function parseScenario(): DevScenario {
   const flagIndex = process.argv.indexOf('--scenario');
   const raw =
     flagIndex === -1 ? process.env['SIMULATED_SCENARIO'] : process.argv[flagIndex + 1];
   if (raw === undefined || raw.trim() === '') {
     return 'all-succeed';
   }
-  if (!(SCENARIOS as readonly string[]).includes(raw)) {
-    console.error(`Unknown scenario "${raw}". Use one of: ${SCENARIOS.join(', ')}.`);
+  if (!(DEV_SCENARIOS as readonly string[]).includes(raw)) {
+    console.error(`Unknown scenario "${raw}". Use one of: ${DEV_SCENARIOS.join(', ')}.`);
     process.exit(1);
   }
-  return raw as Scenario;
+  return raw as DevScenario;
 }
 
 /** Scripted replies plus a short, realistic wait so the interface shows progress. */
@@ -71,47 +53,6 @@ class DelayedModelClient implements ModelClient {
   }
 }
 
-function scenarioReplies(scenario: Scenario): Record<string, SimulatedReply[]> {
-  const replies = allValidAgentReplies();
-  switch (scenario) {
-    case 'advocate-retry':
-      replies['jon-snow'] = [
-        { kind: 'malformed', text: 'The answer arrived without the required JSON structure.' },
-        advocateReply('Defense: Jon should be judged by what he knew.', 'jon-snow-retry'),
-      ];
-      break;
-    case 'judge-retry':
-      replies['judge-b'] = [
-        { kind: 'malformed', text: 'The verdict was not in the required format.' },
-        judgeReply('NOT JUSTIFIED', 'judge-b-retry'),
-      ];
-      break;
-    case 'all-advocates-fail':
-      for (const advocate of [
-        'jon-snow',
-        'tyrion-lannister',
-        'daenerys-targaryen',
-        'grey-worm',
-      ]) {
-        replies[advocate] = [
-          {
-            kind: 'failure',
-            failure: modelFailure(
-              'PROVIDER_ERROR',
-              {},
-              'The simulated provider returned an error for this scenario.',
-            ),
-          },
-        ];
-      }
-      break;
-    case 'all-succeed':
-    case 'daily-limit':
-      break;
-  }
-  return replies;
-}
-
 async function main(): Promise<void> {
   const scenario = parseScenario();
   const dailyLimit = scenario === 'daily-limit' ? 7 : 42;
@@ -119,11 +60,11 @@ async function main(): Promise<void> {
 
   const database = await createTestDatabase();
   const profiles = await loadProfiles();
-  const client = new SimulatedModelClient([], { byAgent: scenarioReplies(scenario) });
+  const client = new DevModelClient(scenario);
   const workflow = createTribunalWorkflow({
     database,
     modelClient: new DelayedModelClient(client),
-    modelId: 'simulated/scripted-answers',
+    versionOneModelId: 'simulated/scripted-answers',
     dailyModelCallLimit: dailyLimit,
     profiles,
     log: (message) => console.error(`[workflow] ${message}`),
@@ -156,7 +97,7 @@ async function main(): Promise<void> {
   console.log(' Answers are SIMULATED: no OpenRouter call is made.');
   console.log(' Database is in-memory PGlite: no Neon connection is made.');
   console.log(' .env is not read.');
-  console.log(` Scenario: ${scenario} - ${SCENARIO_DESCRIPTIONS[scenario]}`);
+  console.log(` Scenario: ${scenario} - ${DEV_SCENARIO_DESCRIPTIONS[scenario]}`);
   console.log(` API: http://localhost:${port}`);
   console.log('============================================================');
   vite.printUrls();
