@@ -79,6 +79,11 @@
 | 2026-12-23 | `canRetry` is false only when a different run is active, the daily limit is reached, or the agent's latest attempt is not a FAILED one. A retry of one agent in the same run does not hide the retry action of another failed agent | The step 9 review found the flag wrongly false for other failed agents while one was being retried; the workflow and database remain the authority |
 | 2026-12-23 | `dev:simulated` generates a fresh, realistic answer for every call instead of consuming a finite script, with different wording for each agent and version | A second run used to fail because the scripted answers were used up |
 | 2026-12-23 | Live two-version model checks: Gemini, Mistral, GPT-OSS and DeepSeek returned valid answers; Qwen and MiniMax returned HTTP 400 | Records the real provider behaviour behind the simplified schema; they were live checks, not Tribunal results |
+| 2026-12-23 | The two-version backend is merged to `main` in `18ed322` | The branch work was reviewed, live-tested and passed CI, so the repository and the deployed app now share both versions |
+| 2026-12-23 | After the schema was simplified, the student ran live probes on 2026-12-23: `qwen/qwen3.7-plus` returned a valid answer in 62 s and `minimax/minimax-m3` returned a valid answer in 10 s. The earlier HTTP 400 results for those two were caused by the schema keywords, and all seven version 2 models have now returned a valid answer in a live probe | Confirms the provider-safe schema works for every version 2 model, not only five |
+| 2026-12-23 | The web app uses a small history-based router in `web/src/routing/router.tsx` instead of a router package | `/`, `/case` and `/runs/:id` need real URLs, reload and Back, and no runtime dependency was allowed |
+| 2026-12-23 | Component tests use `jsdom`, `@testing-library/react` and `@testing-library/user-event` as dev-only dependencies; no browser runtime dependency was added | These are the only approved test dependencies, and the browser bundle stays free of test code |
+| 2026-12-23 | The web client displays a stored judge verdict as text without hardcoding either allowed value; the server validator remains the authority | The existing bundle test forbids made-up verdict literals in the browser bundle, and the interface must still show exactly what the server stored |
 
 ## Open
 

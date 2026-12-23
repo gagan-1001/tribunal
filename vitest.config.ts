@@ -8,7 +8,7 @@ export default defineConfig({
   root: projectRoot,
   envDir: false,
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.ts', 'web/src/**/*.test.tsx'],
     testTimeout: 60_000,
     hookTimeout: 60_000,
     maxWorkers: 4,

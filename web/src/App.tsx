@@ -1,57 +1,83 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { NotFoundState } from './components/States';
+import { CasePage } from './pages/CasePage';
+import { IntroPage } from './pages/IntroPage';
+import { TrialPage } from './pages/TrialPage';
+import { Link, parseRoute, RouterProvider, useRouter } from './routing/router';
 
-type HealthState = 'loading' | 'ok' | 'error';
+export interface AppProps {
+  /** Poll interval for an active trial; tests use a short value. */
+  readonly pollIntervalMs?: number;
+  /** How long a load may take before the cold-start hint appears. */
+  readonly slowAfterMs?: number;
+}
 
-export function App() {
-  const [health, setHealth] = useState<HealthState>('loading');
+function RouteView({ pollIntervalMs = 2000, slowAfterMs = 5000 }: AppProps) {
+  const { path } = useRouter();
+  const route = parseRoute(path);
 
   useEffect(() => {
-    const controller = new AbortController();
+    document.title =
+      route.name === 'trial'
+        ? 'Trial · Tribunal'
+        : route.name === 'case'
+          ? 'Charge sheet · Tribunal'
+          : 'Tribunal';
+  }, [route.name]);
 
-    async function checkHealth() {
-      try {
-        const response = await fetch('/api/health', { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error('Health request failed');
-        }
-        const body: unknown = await response.json();
-        const healthy =
-          typeof body === 'object' &&
-          body !== null &&
-          'status' in body &&
-          (body as { status: unknown }).status === 'ok';
-        setHealth(healthy ? 'ok' : 'error');
-      } catch {
-        if (!controller.signal.aborted) {
-          setHealth('error');
-        }
-      }
-    }
+  switch (route.name) {
+    case 'intro':
+      return <IntroPage slowAfterMs={slowAfterMs} />;
+    case 'case':
+      return <CasePage slowAfterMs={slowAfterMs} />;
+    case 'trial':
+      return (
+        <TrialPage
+          runId={route.runId}
+          pollIntervalMs={pollIntervalMs}
+          slowAfterMs={slowAfterMs}
+        />
+      );
+    case 'not-found':
+      return (
+        <NotFoundState title="Page not found">
+          <p>The address {route.path} does not match a page in Tribunal.</p>
+        </NotFoundState>
+      );
+  }
+}
 
-    void checkHealth();
-
-    return () => {
-      controller.abort();
-    };
-  }, []);
-
+export function App(props: AppProps = {}) {
   return (
-    <main className="page">
-      <h1>Tribunal</h1>
-      <p className="purpose">
-        Tribunal puts one hard decision before a panel of language-model agents: four advocates
-        argue it, three judges rule separately, and the final judgment stays with the user.
-      </p>
-      <section className="health" aria-live="polite">
-        <h2>Server status</h2>
-        {health === 'loading' && <p>Checking server status…</p>}
-        {health === 'ok' && <p className="status status--ok">The server is running.</p>}
-        {health === 'error' && (
-          <p className="status status--error">
-            The server health check failed. The server may be unavailable.
-          </p>
-        )}
-      </section>
-    </main>
+    <RouterProvider>
+      <div className="shell">
+        <a className="skip-link" href="#main-content">
+          Skip to main content
+        </a>
+        <header className="site-header">
+          <div className="site-header-inner">
+            <Link className="brand" to="/">
+              Tribunal
+            </Link>
+            <nav className="site-nav" aria-label="Main">
+              <ul>
+                <li>
+                  <Link to="/">Introduction</Link>
+                </li>
+                <li>
+                  <Link to="/case">Charge sheet</Link>
+                </li>
+              </ul>
+            </nav>
+          </div>
+        </header>
+        <main id="main-content" tabIndex={-1}>
+          <RouteView {...props} />
+        </main>
+        <footer className="site-footer">
+          <p>TRB-JS-001 · Three separate verdicts. The final judgment belongs to you.</p>
+        </footer>
+      </div>
+    </RouterProvider>
   );
 }

@@ -5,6 +5,7 @@ export type {
   AgentStage,
   AgentStatus,
   AgentView,
+  AllowedVerdict,
   ApiErrorBody,
   ApiErrorResponse,
   AttemptAuditView,
