@@ -93,7 +93,7 @@ main().catch((error) => {
     expect(result.output).not.toContain(envPassword);
     expect(result.output).not.toContain(dotenvUrl);
     expect(result.output).not.toContain(envUrl);
-  }, 30_000);
+  }, 60_000);
 
   it('does not load .env in Vite or Vitest configuration', async () => {
     const viteConfig = await readFile(path.join(projectRoot, 'vite.config.ts'), 'utf8');

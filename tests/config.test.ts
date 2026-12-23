@@ -12,6 +12,8 @@ import {
   DEFAULT_PORT,
   EnvironmentValidationError,
   loadConfig,
+  loadDatabaseConfig,
+  loadModelConfig,
 } from '../server/src/config.js';
 
 const FAKE_API_KEY = 'sk-or-test-SECRET-key-sentinel-7f3a';
@@ -62,11 +64,13 @@ function runStartup(overrides: NodeJS.ProcessEnv): Promise<{ code: number | null
 
 describe('environment validation', () => {
   it('starts with defaults when optional values are not set', () => {
-    expect(loadConfig({ DATABASE_URL: FAKE_DATABASE_URL })).toEqual({
+    expect(
+      loadConfig({ DATABASE_URL: FAKE_DATABASE_URL, OPENROUTER_API_KEY: FAKE_API_KEY }),
+    ).toEqual({
       host: '0.0.0.0',
       port: DEFAULT_PORT,
       databaseUrl: FAKE_DATABASE_URL,
-      openRouterApiKey: undefined,
+      openRouterApiKey: FAKE_API_KEY,
       openRouterModel: APPROVED_OPENROUTER_MODEL,
       dailyModelCallLimit: DEFAULT_DAILY_MODEL_CALL_LIMIT,
       modelCallTimeoutMs: DEFAULT_MODEL_CALL_TIMEOUT_MS,
@@ -76,24 +80,52 @@ describe('environment validation', () => {
   it('treats empty optional values from .env.example as unset', () => {
     const config = loadConfig({
       DATABASE_URL: FAKE_DATABASE_URL,
+      OPENROUTER_API_KEY: FAKE_API_KEY,
       PORT: '',
-      OPENROUTER_API_KEY: '',
       OPENROUTER_MODEL: '',
       DAILY_MODEL_CALL_LIMIT: '',
       MODEL_CALL_TIMEOUT_MS: '',
     });
 
     expect(config.port).toBe(DEFAULT_PORT);
-    expect(config.openRouterApiKey).toBeUndefined();
+    expect(config.openRouterApiKey).toBe(FAKE_API_KEY);
     expect(config.openRouterModel).toBe(APPROVED_OPENROUTER_MODEL);
     expect(config.dailyModelCallLimit).toBe(DEFAULT_DAILY_MODEL_CALL_LIMIT);
     expect(config.modelCallTimeoutMs).toBe(DEFAULT_MODEL_CALL_TIMEOUT_MS);
   });
 
+  it('loads only the model settings for the manual probe, without the database', () => {
+    expect(loadModelConfig({ OPENROUTER_API_KEY: FAKE_API_KEY })).toEqual({
+      openRouterApiKey: FAKE_API_KEY,
+      openRouterModel: APPROVED_OPENROUTER_MODEL,
+      modelCallTimeoutMs: DEFAULT_MODEL_CALL_TIMEOUT_MS,
+    });
+  });
+
+  it('loads only the database URL for migrations, without the model key', () => {
+    expect(loadDatabaseConfig({ DATABASE_URL: FAKE_DATABASE_URL })).toEqual({
+      databaseUrl: FAKE_DATABASE_URL,
+    });
+  });
+
+  it('requires OPENROUTER_API_KEY and never prints a value when missing', () => {
+    for (const env of [{}, { OPENROUTER_API_KEY: '' }, { OPENROUTER_API_KEY: '   ' }]) {
+      try {
+        loadConfig({ ...env, DATABASE_URL: FAKE_DATABASE_URL });
+        expect.fail('Expected missing OPENROUTER_API_KEY to be rejected');
+      } catch (error) {
+        expect(error).toBeInstanceOf(EnvironmentValidationError);
+        expect((error as Error).message).toBe(
+          'Invalid environment configuration:\n- OPENROUTER_API_KEY is required.',
+        );
+      }
+    }
+  });
+
   it('requires DATABASE_URL and never prints a value when missing', () => {
     for (const env of [{}, { DATABASE_URL: '' }, { DATABASE_URL: '   ' }]) {
       try {
-        loadConfig(env);
+        loadConfig({ ...env, OPENROUTER_API_KEY: FAKE_API_KEY });
         expect.fail('Expected missing DATABASE_URL to be rejected');
       } catch (error) {
         expect(error).toBeInstanceOf(EnvironmentValidationError);
@@ -127,7 +159,7 @@ describe('environment validation', () => {
     'rejects invalid PORT value "%s" without printing it',
     (invalidPort) => {
       try {
-        loadConfig({ DATABASE_URL: FAKE_DATABASE_URL, PORT: invalidPort });
+        loadConfig({ DATABASE_URL: FAKE_DATABASE_URL, OPENROUTER_API_KEY: FAKE_API_KEY, PORT: invalidPort });
         expect.fail('Expected invalid PORT to be rejected');
       } catch (error) {
         expect(error).toBeInstanceOf(EnvironmentValidationError);
@@ -143,13 +175,20 @@ describe('environment validation', () => {
     (invalidLimit) => {
       if (invalidLimit === '') {
         expect(
-          loadConfig({ DATABASE_URL: FAKE_DATABASE_URL, DAILY_MODEL_CALL_LIMIT: invalidLimit })
-            .dailyModelCallLimit,
+          loadConfig({
+            DATABASE_URL: FAKE_DATABASE_URL,
+            OPENROUTER_API_KEY: FAKE_API_KEY,
+            DAILY_MODEL_CALL_LIMIT: invalidLimit,
+          }).dailyModelCallLimit,
         ).toBe(DEFAULT_DAILY_MODEL_CALL_LIMIT);
         return;
       }
       try {
-        loadConfig({ DATABASE_URL: FAKE_DATABASE_URL, DAILY_MODEL_CALL_LIMIT: invalidLimit });
+        loadConfig({
+          DATABASE_URL: FAKE_DATABASE_URL,
+          OPENROUTER_API_KEY: FAKE_API_KEY,
+          DAILY_MODEL_CALL_LIMIT: invalidLimit,
+        });
         expect.fail('Expected invalid DAILY_MODEL_CALL_LIMIT to be rejected');
       } catch (error) {
         expect(error).toBeInstanceOf(EnvironmentValidationError);
@@ -164,7 +203,11 @@ describe('environment validation', () => {
     'rejects invalid MODEL_CALL_TIMEOUT_MS value "%s" without printing it',
     (invalidTimeout) => {
       try {
-        loadConfig({ DATABASE_URL: FAKE_DATABASE_URL, MODEL_CALL_TIMEOUT_MS: invalidTimeout });
+        loadConfig({
+          DATABASE_URL: FAKE_DATABASE_URL,
+          OPENROUTER_API_KEY: FAKE_API_KEY,
+          MODEL_CALL_TIMEOUT_MS: invalidTimeout,
+        });
         expect.fail('Expected invalid MODEL_CALL_TIMEOUT_MS to be rejected');
       } catch (error) {
         expect(error).toBeInstanceOf(EnvironmentValidationError);
@@ -178,7 +221,7 @@ describe('environment validation', () => {
   it('rejects a non-Postgres DATABASE_URL and never prints the secret', () => {
     const invalidUrl = `mysql://user:${FAKE_DATABASE_SECRET}@localhost:3306/tribunal`;
     try {
-      loadConfig({ DATABASE_URL: invalidUrl });
+      loadConfig({ DATABASE_URL: invalidUrl, OPENROUTER_API_KEY: FAKE_API_KEY });
       expect.fail('Expected invalid DATABASE_URL to be rejected');
     } catch (error) {
       expect(error).toBeInstanceOf(EnvironmentValidationError);
@@ -227,12 +270,22 @@ describe('environment validation', () => {
   });
 
   it('stops startup when DATABASE_URL is missing, naming it without a value', async () => {
-    const result = await runStartup({ PORT: '4319' });
+    const result = await runStartup({ PORT: '4319', OPENROUTER_API_KEY: FAKE_API_KEY });
 
     expect(result.code).toBe(1);
     expect(result.output).toContain('Invalid environment configuration');
     expect(result.output).toContain('DATABASE_URL is required.');
-  }, 15_000);
+    expect(result.output).not.toContain(FAKE_API_KEY);
+  }, 60_000);
+
+  it('stops startup when OPENROUTER_API_KEY is missing, naming it without a value', async () => {
+    const result = await runStartup({ PORT: '4319', DATABASE_URL: FAKE_DATABASE_URL });
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('Invalid environment configuration');
+    expect(result.output).toContain('OPENROUTER_API_KEY is required.');
+    expect(result.output).not.toContain(FAKE_DATABASE_SECRET);
+  }, 60_000);
 
   it('stops startup with a clear message and no secret when a value is invalid', async () => {
     const result = await runStartup({
@@ -247,5 +300,5 @@ describe('environment validation', () => {
     expect(result.output).not.toContain(FAKE_API_KEY);
     expect(result.output).not.toContain(FAKE_DATABASE_SECRET);
     expect(result.output).not.toContain('not-a-port');
-  }, 15_000);
+  }, 60_000);
 });

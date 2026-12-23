@@ -16,7 +16,10 @@ afterEach(async () => {
 describe('GET /api/health', () => {
   it('reports that the server is running', async () => {
     const app = await createApp({
-      config: loadConfig({ DATABASE_URL: 'postgres://user:placeholder@localhost:5432/tribunal' }),
+      config: loadConfig({
+        DATABASE_URL: 'postgres://user:placeholder@localhost:5432/tribunal',
+        OPENROUTER_API_KEY: 'sk-or-health-placeholder',
+      }),
     });
     try {
       const response = await app.inject({ method: 'GET', url: '/api/health' });
@@ -67,7 +70,10 @@ describe('GET /api/health', () => {
     await writeFile(path.join(webRoot, 'index.html'), '<!doctype html><html><body>Tribunal</body></html>');
 
     const app = await createApp({
-      config: loadConfig({ DATABASE_URL: 'postgres://user:placeholder@localhost:5432/tribunal' }),
+      config: loadConfig({
+        DATABASE_URL: 'postgres://user:placeholder@localhost:5432/tribunal',
+        OPENROUTER_API_KEY: 'sk-or-health-placeholder',
+      }),
       webRoot,
     });
     try {
