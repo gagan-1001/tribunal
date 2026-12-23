@@ -835,20 +835,20 @@ The Tribunal is complete when:
 
 ## 15. Open implementation decisions
 
-The specification intentionally leaves some implementation choices open.
+The specification intentionally left some implementation choices open.
 
-These must be investigated and documented before they are finalized.
+All of them have now been decided and documented; each reason is in [docs/DECISIONS.md](docs/DECISIONS.md) and the linked section of [docs/PLAN.md](docs/PLAN.md).
 
 | Decision | Current position |
 |---|---|
-| Frontend framework | OpenCode may recommend an appropriate framework |
-| Backend implementation | Must enforce the workflow and agent isolation |
-| Database technology | Choose an appropriate solution for storing runs and results |
-| Exact LLM model | The two-version model table in 3.3: version 1 uses `OPENROUTER_MODEL` for all seven participants; version 2 uses seven different models |
-| Parallel or sequential advocate calls | Either is acceptable if independence is preserved |
-| Parallel or sequential judge calls | Either is acceptable if independence is preserved |
-| Output validation method | Must enforce the required output structure |
-| Hosting provider | Select a suitable deployment platform |
+| Frontend framework | Decided: React + Vite + TypeScript ([reason](docs/PLAN.md#1-recommended-stack-database-and-host)) |
+| Backend implementation | Decided: Node.js + Fastify + TypeScript, enforcing the workflow and agent isolation ([reason](docs/PLAN.md#1-recommended-stack-database-and-host)) |
+| Database technology | Decided: Neon Free Postgres in production, PGlite for default tests ([reason](docs/PLAN.md#1-recommended-stack-database-and-host)) |
+| Exact LLM model | Decided: the two-version model table in 3.3 ([reason](docs/PLAN.md#two-version-update-23-december-2026)) |
+| Parallel or sequential advocate calls | Decided: parallel advocates, with independence preserved by frozen inputs ([reason](docs/PLAN.md#approved-changes-to-the-first-plan)) |
+| Parallel or sequential judge calls | Decided: parallel judges, with independence preserved by frozen inputs ([reason](docs/PLAN.md#approved-changes-to-the-first-plan)) |
+| Output validation method | Decided: OpenRouter JSON Schema plus strict server-side validation ([reason](docs/PLAN.md#1-recommended-stack-database-and-host)) |
+| Hosting provider | Decided: Render Free Web Service ([reason](docs/PLAN.md#1-recommended-stack-database-and-host)) |
 
 Constraints these choices must respect:
 
