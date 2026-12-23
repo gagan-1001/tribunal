@@ -1,0 +1,115 @@
+#!/bin/sh
+set -u
+
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+
+if ! node - <<'NODE'
+const { execFileSync } = require('node:child_process');
+
+const stagedFiles = execFileSync('git', [
+  'diff',
+  '--cached',
+  '--name-only',
+  '--diff-filter=ACMR',
+  '-z',
+])
+  .toString('utf8')
+  .split('\0')
+  .filter(Boolean);
+
+for (const file of stagedFiles) {
+  const baseName = file.slice(file.lastIndexOf('/') + 1);
+  if (
+    baseName === '.env' ||
+    (baseName.startsWith('.env.') && baseName !== '.env.example')
+  ) {
+    console.error(`pre-commit: refused: staged .env file: ${file}`);
+    process.exit(1);
+  }
+}
+
+const openRouterKey = /sk-or-v1-[0-9a-fA-F]{32,}/;
+const databaseUrl = /postgres(?:ql)?:\/\/[^\s"'`<>]+/gi;
+
+function looksLikeFakePassword(rawPassword) {
+  let password = rawPassword;
+  try {
+    password = decodeURIComponent(rawPassword);
+  } catch {
+    // Keep the raw value when it is not valid percent-encoding.
+  }
+  if (password.length < 8) return true;
+  if (/^(?:\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|<[^>]+>|\{[^}]+\})$/.test(password)) {
+    return true;
+  }
+  const lower = password.toLowerCase();
+  return [
+    'example',
+    'placeholder',
+    'changeme',
+    'change_me',
+    'fake',
+    'dummy',
+    'sentinel',
+    'redacted',
+    'password',
+    'secret',
+    'test',
+  ].some((marker) => lower.includes(marker));
+}
+
+for (const file of stagedFiles) {
+  let content;
+  try {
+    content = execFileSync('git', ['show', `:${file}`], {
+      maxBuffer: 64 * 1024 * 1024,
+    }).toString('utf8');
+  } catch {
+    console.error(`pre-commit: refused: unable to scan staged file: ${file}`);
+    process.exit(1);
+  }
+
+  if (openRouterKey.test(content)) {
+    console.error(`pre-commit: refused: possible OpenRouter API key in ${file}`);
+    process.exit(1);
+  }
+
+  databaseUrl.lastIndex = 0;
+  let match;
+  while ((match = databaseUrl.exec(content)) !== null) {
+    const afterScheme = match[0].slice(match[0].indexOf('://') + 3);
+    const atIndex = afterScheme.lastIndexOf('@');
+    if (atIndex === -1) continue;
+    const userInfo = afterScheme.slice(0, atIndex);
+    const colonIndex = userInfo.indexOf(':');
+    if (colonIndex === -1) continue;
+    const password = userInfo.slice(colonIndex + 1);
+    if (password !== '' && !looksLikeFakePassword(password)) {
+      console.error(`pre-commit: refused: possible database URL with password in ${file}`);
+      process.exit(1);
+    }
+  }
+}
+NODE
+then
+  echo "pre-commit: refused: credential scan failed." >&2
+  exit 1
+fi
+
+if [ -n "$(git diff --name-only)" ] || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+  echo "pre-commit: warning: working tree has unstaged tracked changes or untracked non-ignored files." >&2
+  echo "pre-commit: warning: typecheck and tests read the working folder, so results may not match the commit." >&2
+fi
+
+echo "pre-commit: running typecheck..."
+if ! npm run typecheck; then
+  echo "pre-commit: refused: typecheck failed." >&2
+  exit 1
+fi
+
+echo "pre-commit: running tests..."
+if ! npm test; then
+  echo "pre-commit: refused: tests failed." >&2
+  exit 1
+fi

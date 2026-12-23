@@ -1,0 +1,10 @@
+# Lessons
+
+One rule per line, added only from failures recorded in `docs/AUDIT_LOG.md`.
+
+- Configure the test runner's root and include pattern explicitly so `npm test` discovers `tests/**/*.test.ts` from the repository root.
+- Assert exact messages or structured fields, not incidental substrings such as `"0"` inside a longer number.
+- Do not use PowerShell automatic variables such as `$home` in scripts.
+- Check the dev server at the host it actually binds (`localhost`, including IPv6) rather than assuming `127.0.0.1`.
+- Give test parsers and fixtures types that match the documented data shape, and run `npm run typecheck` before `npm test`.
+- Run nontrivial Node checks from a script file instead of an inline PowerShell `node -e` string whose quotes PowerShell may strip.

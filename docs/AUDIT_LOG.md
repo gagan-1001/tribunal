@@ -80,6 +80,35 @@ Newest entry last. Each entry covers one turn of work.
   - First `npm run typecheck` failed with 3 errors: `tests/case-charge-sheet.test.ts` line 103 (`TS2322`: test parser returned a string for `exclusions` instead of a list) and `tests/charge-sheet-validator.test.ts` lines 443 and 447 (`TS2345`: passed `unknown` property to `countCodePoints`). The same test-parser mistake made the first `npm test` fail 1 of 152 tests (exclusions string versus array). Fixed the parser to wrap the exclusion line in an array and used typed local strings in the code-point test; typecheck passed and all 152 tests then passed.
   - First built-loader check used a PowerShell inline `node -e` command; PowerShell stripped the double quotes from the JavaScript and Node failed with `SyntaxError: Unexpected token '.'`. Reran the same check from a temporary script and got the built-loader and built-app results above.
 
+## Turn 5: quality gates and context tidy-up (2026-12-23)
+
+- **Intent:** add a tracked pre-commit gate and GitHub Actions CI, save the prompt, record lessons from earlier failures, tidy `AGENTS.md`, and record the gate decision. Do not start build step 3, change application code, `SPECIFICATION.md`, `docs/case/` or dependencies, and do not commit.
+- **Prompt:** `docs/prompts/05-gates.md`; plan approved with four corrections: never touch the real `.env` (test `.env` through an index-only blob), keep hooks LF and executable on Windows and Linux, warn when working-tree checks differ from the staged commit, and keep the stack plus stop conditions in `AGENTS.md`.
+- **Agent and model:** OpenCode, DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free`).
+- **Tools:** Claude Code (Claude Opus 5.6) drafted the prompt and plan corrections and reviewed the result. Its review ran 11 hook cases in a separate clone; 10 were correct, and it found that `.env.local` was not refused, which is now fixed.
+- **Commit before the run:** `de93f5c` ("Add Jon Snow charge sheet, case loader and charge sheet validation"); branch `turn-5-gates`; working tree was clean before planning.
+- **Initial stop and resolution:** at implementation start, `git status --short` showed ` D .env.example`, an uncommitted deletion created when the student renamed the file instead of copying it. Per `AGENTS.md`, work stopped without edits. The student asked Claude Code to restore `.env.example` from Git; Claude Code restored it, not the student personally, and the tree was then clean. `.env` holds a real database credential; it was never opened, printed, edited, moved or deleted. The staged `.env` test used a harmless fake blob written with `git hash-object -w` and `git update-index --add --cacheinfo`; only that index entry was removed afterwards.
+- **Plan approved:** yes, with the four corrections above.
+- **Changes:**
+  - Saved `docs/prompts/05-gates.md`.
+  - Added `.githooks/pre-commit` and `.gitattributes` (`text eol=lf` for `.githooks/*`). The hook rejects staged `.env`, `.env.*` except `.env.example`, credential-shaped OpenRouter keys, database URLs with non-placeholder passwords, typecheck failures and test failures; it names the file without printing the value, warns when unstaged tracked or untracked non-ignored files make working-folder checks differ from the commit, and runs typecheck and tests. Activated with `git config core.hooksPath .githooks`; staged only the hook with mode `100755` and index/worktree LF.
+  - Added `.github/workflows/ci.yml`: Node `24.22.1`, `npm ci --include=dev`, typecheck, tests and build on push and pull request, read-only permissions, no secrets.
+  - Added `docs/LESSONS.md` with six rules, each taken from a failure recorded in Turns 3–4.
+  - Rewrote `AGENTS.md` (68 lines): corrected step 2 to committed `de93f5c` with no live check recorded, named the approved stack, retained the model/Render/Neon stop conditions and every existing rule with a short reason, removed duplicated plan detail, linked `docs/LESSONS.md`, and added the four requested working rules plus hook setup.
+  - Added the gate decision to `docs/DECISIONS.md` and this entry. No application code, specification, case files or dependencies changed.
+- **Verification:**
+  - Allowed fakes (staged temporary file with test-style OpenRouter values and placeholder/short DB passwords): hook exited `0`; typecheck passed; `7` test files and `152` tests passed. The temporary file was removed.
+  - Staged fake OpenRouter-shaped key: hook exited `1` with `pre-commit: refused: possible OpenRouter API key in tests/__hook_fake_key__.txt`; captured output did not contain the fake key. Removed.
+  - Staged DB URL with a real-looking fake password: hook exited `1` with `pre-commit: refused: possible database URL with password in tests/__hook_fake_db__.txt`; output did not contain the password. Removed.
+  - Index-only fake `.env` blob: hook exited `1` with `pre-commit: refused: staged .env file: .env`. After `git update-index --force-remove .env`, `git check-ignore -v .env` reported `.gitignore:1:.env`, `git ls-files --stage -- .env` was empty, and status did not show `.env`.
+  - Index-only fake `.env.local` blob after correction: hook exited `1` with `pre-commit: refused: staged .env file: .env.local`; removed. Index-only `.env.example` fake blob passed the credential scan and the hook exited `0`; its original index entry was restored.
+  - Staged temporary failing test: typecheck passed; Vitest reported `1 failed | 7 passed` test files and `1 failed | 152 passed` tests; hook exited `1` with `pre-commit: refused: tests failed.` Removed.
+  - Staged temporary typecheck failure: `tsc` reported `TS2322`; hook exited `1` with `pre-commit: refused: typecheck failed.` before tests ran. Removed.
+  - Final direct hook run with changes present: printed the working-tree warning, typecheck passed, `7` test files and `152` tests passed, exit `0`.
+  - `npm run build`: passed (Vite web build and server build; case assets copied). `git diff --check` and `git diff --cached --check`: no errors. `git ls-files --eol` showed `i/lf w/lf`.
+  - CI workflow was added but not run remotely because nothing was pushed or committed. No commit was made.
+- **Failures and how they were handled:** the accidental `.env.example` deletion caused the initial stop and was resolved when Claude Code restored `.env.example` from Git at the student's request. Claude Code's review also found that `.env.local` was not refused; the hook now rejects `.env.*` except `.env.example`, and the `.env.local` refusal and `.env.example` pass were retested.
+
 ## Template for later turns
 
 - **Intent:**
