@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { TRB_JS_001_CHARGE_SHEET } from '../server/src/case/trb-js-001.js';
-import { SimulatedModelClient } from '../server/src/model/simulated.js';
+import { SimulatedModelClient } from './support/simulated.js';
 import { listAttemptsForRun } from '../server/src/storage/repositories/attempts.js';
 import { getRun } from '../server/src/storage/repositories/runs.js';
 import type { Database } from '../server/src/storage/database.js';

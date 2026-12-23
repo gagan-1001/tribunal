@@ -41,18 +41,24 @@ export const ADVOCATE_INFO: Readonly<
 });
 
 export const JUDGE_INFO: Readonly<
-  Record<JudgeId, { readonly name: string; readonly relativePath: string }>
+  Record<
+    JudgeId,
+    { readonly name: string; readonly philosophicalBasis: string; readonly relativePath: string }
+  >
 > = Object.freeze({
   'judge-a': Object.freeze({
     name: 'Judge A — Duty and Right',
+    philosophicalBasis: 'Kant',
     relativePath: 'judges/judge-a-duty-and-right.md',
   }),
   'judge-b': Object.freeze({
     name: 'Judge B — Harm and Liberty',
+    philosophicalBasis: 'Mill',
     relativePath: 'judges/judge-b-harm-and-liberty.md',
   }),
   'judge-c': Object.freeze({
     name: 'Judge C — Power and Responsibility',
+    philosophicalBasis: 'Arendt',
     relativePath: 'judges/judge-c-power-and-responsibility.md',
   }),
 });

@@ -2,6 +2,18 @@ export const ALLOWED_VERDICTS = ['JUSTIFIED', 'NOT JUSTIFIED'] as const;
 
 export type AllowedVerdict = (typeof ALLOWED_VERDICTS)[number];
 
+export const CHARGE_SHEET_TEXT_LIMITS = {
+  caseId: 64,
+  title: 200,
+  source: 300,
+  defendant: 150,
+  affectedParty: 150,
+  act: 2000,
+  question: 1000,
+  judgmentType: 1000,
+  noteToJudges: 2000,
+} as const;
+
 export const CHARGE_SHEET_LIST_LIMITS = {
   agreedFacts: { minItems: 1, maxItems: 20, maxItemLength: 1000 },
   openQuestions: { minItems: 1, maxItems: 20, maxItemLength: 1000 },
@@ -38,28 +50,13 @@ export type ChargeSheetValidationResult =
   | { readonly ok: true; readonly chargeSheet: ChargeSheet }
   | { readonly ok: false; readonly errors: readonly ChargeSheetValidationIssue[] };
 
-type TextFieldName =
-  | 'caseId'
-  | 'title'
-  | 'source'
-  | 'defendant'
-  | 'affectedParty'
-  | 'act'
-  | 'question'
-  | 'judgmentType'
-  | 'noteToJudges';
+type TextFieldName = keyof typeof CHARGE_SHEET_TEXT_LIMITS;
 
-const TEXT_FIELDS: ReadonlyArray<{ readonly field: TextFieldName; readonly maxLength: number }> = [
-  { field: 'caseId', maxLength: 64 },
-  { field: 'title', maxLength: 200 },
-  { field: 'source', maxLength: 300 },
-  { field: 'defendant', maxLength: 150 },
-  { field: 'affectedParty', maxLength: 150 },
-  { field: 'act', maxLength: 2000 },
-  { field: 'question', maxLength: 1000 },
-  { field: 'judgmentType', maxLength: 1000 },
-  { field: 'noteToJudges', maxLength: 2000 },
-];
+const TEXT_FIELDS: ReadonlyArray<{ readonly field: TextFieldName; readonly maxLength: number }> =
+  (Object.keys(CHARGE_SHEET_TEXT_LIMITS) as TextFieldName[]).map((field) => ({
+    field,
+    maxLength: CHARGE_SHEET_TEXT_LIMITS[field],
+  }));
 
 const LIST_FIELD_ORDER: readonly ListFieldName[] = [
   'agreedFacts',

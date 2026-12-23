@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MALFORMED_SIMULATED_ANSWER,
   SimulatedModelClient,
-} from '../server/src/model/simulated.js';
+} from './support/simulated.js';
 import { modelFailure } from '../server/src/model/types.js';
 import { makeSnapshot } from './helpers/fixtures.js';
 

@@ -76,7 +76,12 @@ try {
 const entryDirectory = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(entryDirectory, '../web');
 
-const app = await createApp({ config, webRoot });
+const app = await createApp({
+  config,
+  workflow,
+  database,
+  webRoot,
+});
 
 try {
   await app.listen({ host: config.host, port: config.port });
