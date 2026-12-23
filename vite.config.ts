@@ -8,6 +8,7 @@ const apiPort = process.env.PORT?.trim() || '3000';
 
 export default defineConfig({
   root: path.resolve(projectRoot, 'web'),
+  envDir: false,
   plugins: [react()],
   build: {
     outDir: path.resolve(projectRoot, 'dist/web'),

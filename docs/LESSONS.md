@@ -8,3 +8,4 @@ One rule per line, added only from failures recorded in `docs/AUDIT_LOG.md`.
 - Check the dev server at the host it actually binds (`localhost`, including IPv6) rather than assuming `127.0.0.1`.
 - Give test parsers and fixtures types that match the documented data shape, and run `npm run typecheck` before `npm test`.
 - Run nontrivial Node checks from a script file instead of an inline PowerShell `node -e` string whose quotes PowerShell may strip.
+- Test repeated and out-of-order actions, not only the expected sequence.

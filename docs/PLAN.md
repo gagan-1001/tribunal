@@ -185,6 +185,8 @@ Each step ends with tests, an audit-log entry, any new decision recorded, and a 
 | 10c | Three judge sections side by side, all required fields, final user-judgment notice | AC-10, AC-11, AC-13 | Component tests assert three separate sections and no majority, count, winner, ranking or combined conclusion |
 | 11 | End-to-end simulated check, one live deployed run, final docs and deployment check | AC-15, AC-16, all regression checks | Run local checklist with simulated answers; one live run uses 7 requests; verify public URL, public repo, stored records, failure states and secret absence |
 
+**Step 8 recovery correction #7:** After a server crash, a run can stay active from leftover `PENDING` attempts, or from all four advocates being completed with no judge attempts created yet. Startup recovery must handle both of those states as well as `RUNNING` attempts, or no new run can start. Do not build recovery in step 3; it belongs to step 8.
+
 ### Schedule
 
 - **By 22 December 2026, 12:00:** steps 0–2 only. This covers the approved plan and records, the project skeleton with tests and initial deployment, and the charge-sheet validation backend with maximum lengths.
