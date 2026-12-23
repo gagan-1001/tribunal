@@ -6,7 +6,7 @@ export const DEFAULT_MODEL_CALL_TIMEOUT_MS = 180_000;
 export interface AppConfig {
   readonly host: '0.0.0.0';
   readonly port: number;
-  readonly databaseUrl: string | undefined;
+  readonly databaseUrl: string;
   readonly openRouterApiKey: string | undefined;
   readonly openRouterModel: string;
   readonly dailyModelCallLimit: number;
@@ -73,8 +73,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       : (parseWholeNumber(rawPort, 'PORT', 1, 65535, problems) ?? DEFAULT_PORT);
 
   const rawDatabaseUrl = optionalValue(env, 'DATABASE_URL');
-  let databaseUrl: string | undefined;
-  if (rawDatabaseUrl !== undefined) {
+  let databaseUrl = '';
+  if (rawDatabaseUrl === undefined) {
+    problems.push('DATABASE_URL is required.');
+  } else {
     try {
       const parsed = new URL(rawDatabaseUrl);
       if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {

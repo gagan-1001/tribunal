@@ -6,7 +6,7 @@ Read this file before every task. `SPECIFICATION.md` says what to build; this fi
 
 Tribunal is a web application: a user submits a charge sheet, four advocate agents argue it, three judge agents rule separately, and the user sees three separate verdicts.
 
-Current state: the stack and build plan are approved in `docs/PLAN.md`. Steps 0 and 1 are done. Step 1 is deployed on Render Free at https://tribunal-paq5.onrender.com from commit `0a4ba14`; its build command is `npm ci --include=dev && npm run build`, its start command is `npm start`, and its health check is `/api/health`. The live page and `/api/health` returned HTTP 200 on 2026-12-20. Step 2 is implemented, tested and committed in `de93f5c` (pushed to `main`): case asset loading from source and the built app, TRB-JS-001 structured defaults, and the server-side charge-sheet validator with specification section 4.3 fields and maximum lengths. No live check of step 2 is recorded. No screens, API endpoints or database code exist yet, and step 3 has not started. The pre-commit hook and GitHub Actions workflow are the quality gates.
+Current state: the stack and build plan are approved in `docs/PLAN.md`. Steps 0 and 1 are done. Step 1 is deployed on Render Free at https://tribunal-paq5.onrender.com from commit `0a4ba14`; its build command is `npm ci --include=dev && npm run build`, its start command is `npm start`, and its health check is `/api/health`. The live page and `/api/health` returned HTTP 200 on 2026-12-20. Step 2 is implemented, tested and committed in `de93f5c` (pushed to `main`): case asset loading from source and the built app, TRB-JS-001 structured defaults, and the server-side charge-sheet validator with specification section 4.3 fields and maximum lengths. No live check of step 2 is recorded. Step 3 (database schema, embedded migrations, typed repositories, PGlite storage tests and CI `postgres:18` parallel-test setup) is implemented and tested on branch `step-3-database`, left uncommitted for the student's review at the end of Turn 6. Its true-parallel PostgreSQL suite is configured for CI and has not run yet. No screens, API endpoints, model client or workflow code exist yet, and step 4 has not started. The pre-commit hook and GitHub Actions workflow are the quality gates.
 
 Approved stack: React + Vite + TypeScript frontend, Node.js + Fastify + TypeScript backend on Render Free, Neon Free Postgres, and server-side OpenRouter model `z-ai/glm-5.3:free`.
 
@@ -59,10 +59,10 @@ Node.js `24.22.1` is pinned in `package.json`. Run commands from the repository 
 - Install: `npm install`
 - Dev: `npm run dev` (Fastify on `PORT` default `3000`; Vite on `http://localhost:5173` proxying `/api` to Fastify)
 - Typecheck: `npm run typecheck`
-- Test: `npm test` (simulated data only; never live OpenRouter calls)
+- Test: `npm test` (default PGlite and simulated data only; never reads `.env` or calls OpenRouter; true-parallel Postgres suite visibly skips locally unless `TEST_DATABASE_URL` is set, and fails in CI if missing)
 - Build: `npm run build` (outputs `dist/web` and `dist/server`, with case assets copied to `dist/server/case-assets`)
-- Start built app: `npm start` (serves `dist/web` from `dist/server/index.js` on `0.0.0.0`, `PORT` default `3000`)
+- Start built app: `npm start` (serves `dist/web` from `dist/server/index.js` on `0.0.0.0`, `PORT` default `3000`; requires `DATABASE_URL`)
 - Enable quality gates once per clone: `git config core.hooksPath .githooks` (pre-commit scans staged secrets, `.env` and runs typecheck and tests)
-- Database migrations: `npm run db:migrate` (to be added in build step 3)
-- CI: GitHub Actions runs `npm ci --include=dev`, typecheck, tests and build on every push and pull request, with no secrets
+- Database migrations: `npm run db:migrate` (transactional, advisory-locked embedded migrations; reads `.env` if present and connects to `DATABASE_URL`, so run only when intentionally migrating; never in tests)
+- CI: GitHub Actions runs `npm ci --include=dev`, typecheck, tests with a `postgres:18` service container and `TEST_DATABASE_URL`, and build on every push and pull request, with no secrets
 - Deploy: Render Free auto-deploys the public GitHub repository; build and start commands are in "Project and current state" in this file, and environment variables are listed in `.env.example`
