@@ -87,7 +87,18 @@
 
 ## Open
 
-None.
+None. Every implementation decision left open by specification section 15 is settled:
+
+- Frontend framework: React + Vite + TypeScript ([reason](PLAN.md#1-recommended-stack-database-and-host)).
+- Backend implementation: Node.js + Fastify + TypeScript ([reason](PLAN.md#1-recommended-stack-database-and-host)).
+- Database technology: Neon Free Postgres in production, PGlite for default tests ([reason](PLAN.md#1-recommended-stack-database-and-host)).
+- Exact LLM model: the two-version table in specification 3.3 ([reason](PLAN.md#two-version-update-23-december-2026)).
+- Parallel or sequential advocate calls: parallel ([reason](PLAN.md#approved-changes-to-the-first-plan)).
+- Parallel or sequential judge calls: parallel ([reason](PLAN.md#approved-changes-to-the-first-plan)).
+- Output validation method: OpenRouter JSON Schema plus strict server-side validation ([reason](PLAN.md#1-recommended-stack-database-and-host)).
+- Hosting provider: Render Free Web Service ([reason](PLAN.md#1-recommended-stack-database-and-host)).
+
+Each choice and its reason is also in the "Made" table above.
 
 Stopping conditions requiring the student's answer:
 

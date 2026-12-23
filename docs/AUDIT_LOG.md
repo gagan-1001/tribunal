@@ -321,6 +321,30 @@ Newest entry last. Each entry covers one turn of work.
   - The first `dev:simulated` check script sent an invalid JSON body from PowerShell 5.1; the HTTP checks moved to a small Node script, and all five scenarios then ran as reported.
   - The four browser-review findings were written as failing tests first (Enter started a run, internal field names appeared, "Failed:" appeared twice, and the judge notice was missing), then fixed. One new assertion first matched the friendly message with a loose regex; it now checks the exact old string instead.
 
+## Turn 13: final documentation (2026-12-24)
+
+- **Intent:** the final documentation step: rewrite `README.md` for a first-time reader, add the acceptance record and the trial record, shorten the current-state paragraph in `AGENTS.md`, settle the open implementation decisions in the specification and decision record, show step 11's state in the plan, save this prompt and add the live trials to the records. Documents only: no code, tests, dependencies, case files or files in `docs/trials` changed; no commit, `.env` never opened, no live calls.
+- **Prompt:** `docs/prompts/13-final-docs.md` (the student's prompt, approved as the plan for this turn and saved word for word). Turns 2 to 4 have no saved prompt file because their prompts were student messages; they are not recreated.
+- **Agent and model:** OpenCode, SubQ Savant 1.4 Free (`opencode/subq-savant-1.4-free`).
+- **Tools:** Claude Code (Claude Opus 5.6) drafted this prompt and reviewed the result against the live records.
+- **Commit before the run:** `5b6e8eb` ("Save both live trial records so the evidence stays in the repository"); branch `step-11-final`; working tree was clean.
+- **Plan approved:** yes; the prompt was the approved plan. No conflict with the specification was found.
+- **Changes:**
+  - Rewrote `README.md` for a professor opening the repository for the first time: what Tribunal is, the live link with the cold-start note, how to try it, both versions with the model table, links to both trials, independence and failure handling, a short architecture overview, setup, commands, tests, known limits, how it was built and where the audit trail is. The outdated status history was removed.
+  - Added `docs/ACCEPTANCE.md`: one row for each of AC-01 to AC-25 with result, evidence and how to repeat. AC-04 is marked met with limits (semantic argument quality is reviewed, not machine-checked) and AC-13 partly checked (no screen-reader test and no complete keyboard pass).
+  - Added `docs/trials/README.md`: what the two saved run views are, when they ran, the models, tokens and estimated cost, the checks made through the public API and in a browser, each judge's verdict listed separately with no count or combined conclusion, and the version 2 quality limits.
+  - Updated `AGENTS.md`: the long current-state paragraph is replaced by a short current one; every rule and command is kept.
+  - Updated `SPECIFICATION.md` section 15, the Open section of `docs/DECISIONS.md` and step 11 of `docs/PLAN.md` to show what was decided, with links to the reasons, and step 11's state. No requirement changed.
+  - Saved this prompt as `docs/prompts/13-final-docs.md` and added this entry.
+  - Recorded the two live trials in `README.md`, `docs/trials/README.md`, `docs/PLAN.md` and this log: version 1 (`11a4c2e5-52cc-4a21-9893-fa68e1e16f22`, 2026-12-23 18:57:46 to 19:01:13 UTC, 100,386 tokens, about $0.11 at list price) and version 2 (`7bcae6f9-2536-422b-b6e5-8851cd756bc7`, 19:01:54 to 19:03:27 UTC, 47,050 tokens, about $0.04).
+- **Verification:**
+  - `npm run typecheck`: passed.
+  - `npm test`: passed, 35 test files passed and 1 skipped (36 total), 436 tests passed and 9 skipped (445 total), duration 141.89 s. The skipped file is the true-parallel PostgreSQL suite without `TEST_DATABASE_URL`.
+  - `npm run build`: passed; Vite built `dist/web` (0.39 kB HTML, 11.30 kB CSS, 251.26 kB JS) and TypeScript built `dist/server`, with case assets copied to `dist/server/case-assets`.
+  - Link check: a script checked every relative link in the nine changed documents; all resolved to real files.
+  - No live OpenRouter or Neon call was made, `.env` was not opened, and no commit was made.
+- **Failures and how they were handled:** Claude Code's review of the final documents against the live records found five points, all corrected in documents only: the README known-limits wording now says model calls use paid OpenRouter credit instead of calling the quota free; the pending-commit sentence was removed from PLAN step 11; AC-25 now says to repeat the comparison through `GET /api/attempts/:id` for the same participant in both live trials, because the saved trial files do not contain the prompts; the README's build note now records Claude Code's Turn 0 work (specification revision, Markdown case files and first project documents); and this entry gained the Tools line and this review record. No code, tests, case files or trial files changed.
+
 ## Template for later turns
 
 - **Intent:**
