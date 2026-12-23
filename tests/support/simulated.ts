@@ -1,11 +1,11 @@
-import type { InputSnapshot } from '../storage/types.js';
+import type { InputSnapshot } from '../../server/src/storage/types.js';
 import {
   modelFailure,
   type ModelCallMetadata,
   type ModelCallResult,
   type ModelClient,
   type ModelFailure,
-} from './types.js';
+} from '../../server/src/model/types.js';
 
 export const MALFORMED_SIMULATED_ANSWER = 'This is not the required JSON object.';
 

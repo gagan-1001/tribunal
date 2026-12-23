@@ -35,6 +35,14 @@ export async function getRun(client: SqlClient, runId: string): Promise<RunRecor
   return row === undefined ? null : toRunRecord(row);
 }
 
+/** The one active run, if any. At most one can be active by database constraint. */
+export async function getActiveRunId(client: SqlClient): Promise<string | null> {
+  const result = await client.query<{ id: string }>(
+    `SELECT id FROM runs WHERE is_active ORDER BY created_at, id LIMIT 1`,
+  );
+  return result.rows[0]?.id ?? null;
+}
+
 async function insertRunWithAdvocateAttempts(
   tx: SqlClient,
   input: StartRunInput,

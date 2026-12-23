@@ -2,7 +2,7 @@ import { loadProfiles } from '../../server/src/profiles/index.js';
 import {
   SimulatedModelClient,
   type SimulatedReply,
-} from '../../server/src/model/simulated.js';
+} from '../support/simulated.js';
 import type { ModelCallResult, ModelClient } from '../../server/src/model/types.js';
 import type { Database, QueryResult, SqlClient } from '../../server/src/storage/database.js';
 import type { InputSnapshot } from '../../server/src/storage/types.js';

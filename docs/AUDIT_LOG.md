@@ -227,6 +227,34 @@ Newest entry last. Each entry covers one turn of work.
   - The new PostgreSQL parallel test was not executed locally because `TEST_DATABASE_URL` is not set; the suite skips visibly as designed and runs in CI against `postgres:18`.
   - One full-suite `npm test` run timed out at 60 seconds on `tests/storage-charge-sheets.test.ts` ("reloads saved charge sheets and runs through a fresh connection") under PGlite load. The same test passed alone in 22.5 seconds and the next full run passed; no test was changed, and this is the known PGlite load issue recorded in `docs/LESSONS.md`.
 
+## Turn 10: build step 9 HTTP API (2026-12-23)
+
+- **Intent:** implement only build step 9: the HTTP API that connects the existing workflow to the website, with request and response types shared by server and web app, plus a development-only simulated entry point. No screens, no new dependencies, no changes to migration `0001`.
+- **Prompt:** `docs/prompts/10-api.md` (the student's prompt, approved as the plan for this turn and saved word for word).
+- **Agent and model:** OpenCode, SubQ Savant 1.4 Free (`opencode/subq-savant-1.4-free`).
+- **Tools:** Claude Code (Claude Opus 5.6) drafted this prompt.
+- **Commit before the run:** `3d66c6e` ("Merge trial workflow after fault testing and green CI"); branch `step-9-api`; working tree was clean.
+- **Plan approved:** yes; the prompt was the approved plan. No conflict with the specification was found, and migration `0001_initial_storage` was not edited.
+- **Changes:**
+  - Added `shared/api.d.ts`: the HTTP contract as declaration-only types (charge sheet, limits, case info, safe error body, attempt and run views, audit view, accepted responses), imported by the server and re-exported for the web app in `web/src/api/types.ts`. It emits no runtime code.
+  - Added `server/src/http/` (`api.ts`, `case-info.ts`, `errors.ts`, `types.ts`, `views.ts`, `index.ts`): `GET /api/case`, `POST /api/runs`, `GET /api/runs/:id`, `POST /api/attempts/:id/retry`, `GET /api/attempts/:id` and the existing `GET /api/health`. Run views list all seven agents in fixed order with full attempt history, broken rules, `canRetry` and a result only for COMPLETED attempts; the audit view returns the exact input, raw answer, provider metadata and failure details. No endpoint returns a majority, count, winner, ranking or combined verdict.
+  - Rewrote `server/src/app.ts`: `createApp` now receives the workflow and database (and config), sets `Cache-Control: no-store` on every `/api` response, enables no cross-origin access, returns JSON 404 for unknown `/api` paths, serves `index.html` for non-API GET paths without a file extension, uses a 1 MiB JSON body limit, removes the built-in `text/plain` parser, maps malformed JSON, empty JSON, wrong content type and oversized bodies to clear 4xx errors, and turns unexpected errors into a safe 500 with a log line containing only the method and route pattern.
+  - Added `getActiveRunId` to `server/src/storage/repositories/runs.ts` so a `409` names the active run.
+  - Exported `CHARGE_SHEET_TEXT_LIMITS` from the charge-sheet validator and added `philosophicalBasis` (Kant, Mill, Arendt) to `JUDGE_INFO` for `GET /api/case`.
+  - Moved the simulated model client from `server/src/model/simulated.ts` to `tests/support/simulated.ts`, removed its export from the model index and updated test imports. Added `scripts/clean-server-build.mjs` so `build:server` removes `dist/server` before compiling.
+  - Added `scripts/dev-simulated.ts` and `npm run dev:simulated`: the real API plus Vite web app, in-memory PGlite, delayed scripted answers, and the scenarios `all-succeed`, `advocate-retry`, `judge-retry`, `all-advocates-fail` and `daily-limit`. It never reads `.env` and is excluded from the production build.
+  - Set `maxWorkers: 4` in `vitest.config.ts`; added `shared/**/*.d.ts` and `scripts/**/*.ts` to the server TypeScript project and `shared/**/*.d.ts` to the web project.
+  - Added `tests/api.test.ts` (14 HTTP tests over the simulated client and PGlite) and `tests/production-imports.test.ts`; updated `tests/health.test.ts` for the new `createApp` signature without changing its assertions.
+  - Updated `AGENTS.md`, `README.md`, `docs/DECISIONS.md` and this log.
+- **Verification:**
+  - `npm run typecheck`: passed.
+  - `npm test`: passed, 29 test files passed and 1 skipped (30 total), 372 tests passed and 9 skipped (381 total), total duration 138.52 seconds with `maxWorkers: 4`. The skipped file is the true-parallel PostgreSQL suite without `TEST_DATABASE_URL`.
+  - `npm run build`: passed; Vite built `dist/web` and TypeScript built `dist/server`, with case assets copied. A scan of `dist/server` found no `SimulatedModelClient` and no PGlite reference.
+  - No live OpenRouter or Neon call was made, `.env` was not opened, and no commit was made.
+- **Failures and how they were handled:**
+  - The first API test run failed one assertion: a `text/plain` POST returned `400` (charge-sheet validation of the text body) instead of `415`, because Fastify accepts `text/plain` by default. Removed the `text/plain` content-type parser in `createApp`; the same assertion then passed with a clear `415`. No assertion was changed.
+  - After the first successful build, `dist/server/model/simulated.js` was still present from an older build because `tsc` does not clean its output directory. Added `scripts/clean-server-build.mjs` to `build:server`; the rebuilt output contains no simulated client.
+
 ## Template for later turns
 
 - **Intent:**

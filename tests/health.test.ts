@@ -4,8 +4,32 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server/src/app.js';
 import { loadConfig } from '../server/src/config.js';
+import type { Database } from '../server/src/storage/database.js';
+import type {
+  RetryAttemptOutcome,
+  StartRunOutcome,
+} from '../server/src/workflow/types.js';
 
 const tempDirectories: string[] = [];
+
+const unusedWorkflow = {
+  startRun: async (): Promise<StartRunOutcome> => {
+    throw new Error('not used');
+  },
+  retryAttempt: async (): Promise<RetryAttemptOutcome> => {
+    throw new Error('not used');
+  },
+};
+
+const unusedDatabase: Database = {
+  query: async () => {
+    throw new Error('not used');
+  },
+  transaction: async () => {
+    throw new Error('not used');
+  },
+  close: async () => undefined,
+};
 
 afterEach(async () => {
   await Promise.all(
@@ -20,6 +44,8 @@ describe('GET /api/health', () => {
         DATABASE_URL: 'postgres://user:placeholder@localhost:5432/tribunal',
         OPENROUTER_API_KEY: 'sk-or-health-placeholder',
       }),
+      workflow: unusedWorkflow,
+      database: unusedDatabase,
     });
     try {
       const response = await app.inject({ method: 'GET', url: '/api/health' });
@@ -42,7 +68,7 @@ describe('GET /api/health', () => {
       DAILY_MODEL_CALL_LIMIT: '17',
       MODEL_CALL_TIMEOUT_MS: '4321',
     });
-    const app = await createApp({ config });
+    const app = await createApp({ config, workflow: unusedWorkflow, database: unusedDatabase });
     try {
       const response = await app.inject({ method: 'GET', url: '/api/health' });
 
@@ -74,6 +100,8 @@ describe('GET /api/health', () => {
         DATABASE_URL: 'postgres://user:placeholder@localhost:5432/tribunal',
         OPENROUTER_API_KEY: 'sk-or-health-placeholder',
       }),
+      workflow: unusedWorkflow,
+      database: unusedDatabase,
       webRoot,
     });
     try {

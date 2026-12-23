@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { TRB_JS_001_CHARGE_SHEET } from '../server/src/case/trb-js-001.js';
 import { MODEL_FAILURE_SUMMARIES, modelFailure } from '../server/src/model/types.js';
-import { SimulatedModelClient } from '../server/src/model/simulated.js';
+import { SimulatedModelClient } from './support/simulated.js';
 import { listAttemptsForRun } from '../server/src/storage/repositories/attempts.js';
 import { claimModelCall } from '../server/src/storage/repositories/model-call-usage.js';
 import { getRun } from '../server/src/storage/repositories/runs.js';
