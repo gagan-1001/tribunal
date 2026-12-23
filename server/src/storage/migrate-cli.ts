@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { EnvironmentValidationError, loadConfig } from '../config.js';
+import { EnvironmentValidationError, loadDatabaseConfig } from '../config.js';
 import { runMigrations } from './migrate.js';
 import { createPgDatabase, redactDatabaseSecrets } from './pg.js';
 
@@ -8,7 +8,7 @@ dotenv.config({ quiet: true });
 let databaseUrl: string | undefined;
 
 try {
-  const config = loadConfig(process.env);
+  const config = loadDatabaseConfig(process.env);
   databaseUrl = config.databaseUrl;
   const database = createPgDatabase(config.databaseUrl);
   try {

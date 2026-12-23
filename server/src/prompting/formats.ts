@@ -4,7 +4,7 @@ export interface OutputFormat {
   readonly kind: 'advocate' | 'judge';
   readonly name: string;
   readonly text: string;
-  readonly schema: unknown;
+  readonly schema: Readonly<Record<string, unknown>>;
 }
 
 const ADVOCATE_FORMAT_TEXT = `Return exactly one JSON object and nothing else. Use exactly these fields and no others:

@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx server/src/storage/migrate-cli.ts",
+    "model:probe": "tsx server/src/model/probe.ts",
     "build": "npm run build:web && npm run build:server",
     "build:web": "vite build",
     "build:server": "tsc -p tsconfig.build.json && node scripts/copy-case-assets.mjs",

@@ -7,10 +7,20 @@ export interface AppConfig {
   readonly host: '0.0.0.0';
   readonly port: number;
   readonly databaseUrl: string;
-  readonly openRouterApiKey: string | undefined;
+  readonly openRouterApiKey: string;
   readonly openRouterModel: string;
   readonly dailyModelCallLimit: number;
   readonly modelCallTimeoutMs: number;
+}
+
+export interface ModelConfig {
+  readonly openRouterApiKey: string;
+  readonly openRouterModel: string;
+  readonly modelCallTimeoutMs: number;
+}
+
+export interface DatabaseConfig {
+  readonly databaseUrl: string;
 }
 
 export class EnvironmentValidationError extends Error {
@@ -63,67 +73,107 @@ function parsePositiveInteger(
   return parseWholeNumber(raw, name, 1, Number.MAX_SAFE_INTEGER, problems) ?? defaultValue;
 }
 
+function readPort(env: NodeJS.ProcessEnv, problems: string[]): number {
+  const rawPort = optionalValue(env, 'PORT');
+  return rawPort === undefined
+    ? DEFAULT_PORT
+    : (parseWholeNumber(rawPort, 'PORT', 1, 65535, problems) ?? DEFAULT_PORT);
+}
+
+function readDatabaseUrl(env: NodeJS.ProcessEnv, problems: string[]): string {
+  const rawDatabaseUrl = optionalValue(env, 'DATABASE_URL');
+  if (rawDatabaseUrl === undefined) {
+    problems.push('DATABASE_URL is required.');
+    return '';
+  }
+  try {
+    const parsed = new URL(rawDatabaseUrl);
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      throw new Error('Unsupported database protocol');
+    }
+    return rawDatabaseUrl;
+  } catch {
+    problems.push('DATABASE_URL must be a valid postgres:// or postgresql:// URL.');
+    return '';
+  }
+}
+
+function readOpenRouterApiKey(env: NodeJS.ProcessEnv, problems: string[]): string {
+  const apiKey = optionalValue(env, 'OPENROUTER_API_KEY');
+  if (apiKey === undefined) {
+    problems.push('OPENROUTER_API_KEY is required.');
+    return '';
+  }
+  return apiKey;
+}
+
+function readOpenRouterModel(env: NodeJS.ProcessEnv, problems: string[]): string {
+  const rawOpenRouterModel = optionalValue(env, 'OPENROUTER_MODEL');
+  if (rawOpenRouterModel === undefined) {
+    return APPROVED_OPENROUTER_MODEL;
+  }
+  if (/^\S+$/.test(rawOpenRouterModel)) {
+    return rawOpenRouterModel;
+  }
+  problems.push('OPENROUTER_MODEL must be a single non-empty model ID without spaces.');
+  return APPROVED_OPENROUTER_MODEL;
+}
+
+function readModelConfig(env: NodeJS.ProcessEnv, problems: string[]): ModelConfig {
+  return {
+    openRouterApiKey: readOpenRouterApiKey(env, problems),
+    openRouterModel: readOpenRouterModel(env, problems),
+    modelCallTimeoutMs: parsePositiveInteger(
+      env,
+      'MODEL_CALL_TIMEOUT_MS',
+      DEFAULT_MODEL_CALL_TIMEOUT_MS,
+      problems,
+    ),
+  };
+}
+
+function throwIfProblems(problems: readonly string[]): void {
+  if (problems.length > 0) {
+    throw new EnvironmentValidationError(problems);
+  }
+}
+
+/** Model settings only, for the manual probe command. It never needs the database. */
+export function loadModelConfig(env: NodeJS.ProcessEnv = process.env): ModelConfig {
+  const problems: string[] = [];
+  const config = readModelConfig(env, problems);
+  throwIfProblems(problems);
+  return config;
+}
+
+/** Database settings only, for the migration command. It never needs the model key. */
+export function loadDatabaseConfig(env: NodeJS.ProcessEnv = process.env): DatabaseConfig {
+  const problems: string[] = [];
+  const databaseUrl = readDatabaseUrl(env, problems);
+  throwIfProblems(problems);
+  return { databaseUrl };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const problems: string[] = [];
 
-  const rawPort = optionalValue(env, 'PORT');
-  const port =
-    rawPort === undefined
-      ? DEFAULT_PORT
-      : (parseWholeNumber(rawPort, 'PORT', 1, 65535, problems) ?? DEFAULT_PORT);
-
-  const rawDatabaseUrl = optionalValue(env, 'DATABASE_URL');
-  let databaseUrl = '';
-  if (rawDatabaseUrl === undefined) {
-    problems.push('DATABASE_URL is required.');
-  } else {
-    try {
-      const parsed = new URL(rawDatabaseUrl);
-      if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
-        throw new Error('Unsupported database protocol');
-      }
-      databaseUrl = rawDatabaseUrl;
-    } catch {
-      problems.push('DATABASE_URL must be a valid postgres:// or postgresql:// URL.');
-    }
-  }
-
-  const openRouterApiKey = optionalValue(env, 'OPENROUTER_API_KEY');
-
-  const rawOpenRouterModel = optionalValue(env, 'OPENROUTER_MODEL');
-  let openRouterModel = APPROVED_OPENROUTER_MODEL;
-  if (rawOpenRouterModel !== undefined) {
-    if (/^\S+$/.test(rawOpenRouterModel)) {
-      openRouterModel = rawOpenRouterModel;
-    } else {
-      problems.push('OPENROUTER_MODEL must be a single non-empty model ID without spaces.');
-    }
-  }
-
+  const port = readPort(env, problems);
+  const databaseUrl = readDatabaseUrl(env, problems);
+  const model = readModelConfig(env, problems);
   const dailyModelCallLimit = parsePositiveInteger(
     env,
     'DAILY_MODEL_CALL_LIMIT',
     DEFAULT_DAILY_MODEL_CALL_LIMIT,
     problems,
   );
-  const modelCallTimeoutMs = parsePositiveInteger(
-    env,
-    'MODEL_CALL_TIMEOUT_MS',
-    DEFAULT_MODEL_CALL_TIMEOUT_MS,
-    problems,
-  );
 
-  if (problems.length > 0) {
-    throw new EnvironmentValidationError(problems);
-  }
+  throwIfProblems(problems);
 
   return {
     host: '0.0.0.0',
     port,
     databaseUrl,
-    openRouterApiKey,
-    openRouterModel,
+    ...model,
     dailyModelCallLimit,
-    modelCallTimeoutMs,
   };
 }
